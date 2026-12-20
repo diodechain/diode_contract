@@ -493,6 +493,6 @@ contract DiodeRegistryLight is Initializable {
     }
 
     function Version() external pure returns (uint256) {
-        return 114;
+        return 115;
     }
 }

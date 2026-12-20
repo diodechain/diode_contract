@@ -20,7 +20,7 @@ Diode uses **off-chain bandwidth and connection metering with periodic on-chain 
 
 | Generation | Networks | Core Contracts | Status |
 |---|---|---|---|
-| **Current Multi-Chain Architecture** | Moonbeam, Base | `DiodeRegistryLight` (v114) + `DiodeNodeRegistry` (v104) + `FleetContractFactory` / `FleetContractUpgradeable` (v400) + ERC-20 `DiodeToken` | Active production architecture (primary focus of this doc) |
+| **Current Multi-Chain Architecture** | Moonbeam, Base | `DiodeRegistryLight` (v115 Base / v114 Moonbeam) + `DiodeNodeRegistry` (v104) + `FleetContractFactory` / `FleetContractUpgradeable` (v400) + ERC-20 `DiodeToken` | Active production architecture (primary focus of this doc) |
 | **Legacy L1 Architecture** | Diode L1 | `DiodeRegistry` + `DiodeStake` (native coin, block-based epochs, miner `blockReward()` hook) | Legacy (compared in [Section 8](#8-legacy-diode-l1-vs-current-architecture)) |
 
 ---
@@ -41,7 +41,7 @@ flowchart LR
     Factory["FleetContractFactory"]
     FleetProxy["Fleet Proxy8 (IFleetContract)"]
     FleetImpl["FleetContractUpgradeable (v400)"]
-    Registry["DiodeRegistryLight (v114)"]
+    Registry["DiodeRegistryLight (v115)"]
     NodeReg["DiodeNodeRegistry (v104)"]
     Token["DiodeToken (ERC-20)"]
 
@@ -83,7 +83,7 @@ flowchart LR
 | [`contracts/ManagableFleetContract.sol`](../contracts/ManagableFleetContract.sol) | `ManagableFleetContract` | Earlier enumerable subclass of `FleetContract` (`DeviceList()`) |
 | [`contracts/DevFleetContract.sol`](../contracts/DevFleetContract.sol) | `DevFleetContract` (v110) | Open dev/public fleet where `DeviceAllowlist` unconditionally returns `true` |
 | [`contracts/ZTNAPerimeterContract.sol`](../contracts/ZTNAPerimeterContract.sol) | `ZTNAPerimeterContract` (v806) | Oasis Sapphire ZTNA perimeter inheriting `FleetContractUpgradeable`; defaults `"fleet"` property to `0x6000000000000000000000000000000000000000` |
-| [`contracts/DiodeRegistryLight.sol`](../contracts/DiodeRegistryLight.sol) | `DiodeRegistryLight` (v114) | Current ERC-20 ticket verification, fleet staking, epoch rollover, and reward settlement registry |
+| [`contracts/DiodeRegistryLight.sol`](../contracts/DiodeRegistryLight.sol) | `DiodeRegistryLight` (v115) | Current ERC-20 ticket verification, fleet staking, epoch rollover, and reward settlement registry |
 | [`contracts/DiodeNodeRegistry.sol`](../contracts/DiodeNodeRegistry.sol) | `DiodeNodeRegistry` (v104) | Standalone node registration, staking, and discovery registry |
 | [`contracts/DiodeToken.sol`](../contracts/DiodeToken.sol) | `DiodeToken` | ERC-20 `DIODE` token used for staking and reward payouts on Moonbeam and Base |
 | [`contracts/DiodeRegistry.sol`](../contracts/DiodeRegistry.sol) | `DiodeRegistry` | Legacy Diode L1 registry (block-based epochs, native coin, miner `blockReward()`) |
@@ -98,7 +98,7 @@ From [`deployments/base.md`](../deployments/base.md), [`deployments/moonbeam.md`
 |---|---|---|---|
 | **Foundation** | `0x3F3CD5038e4ebDf9dDA2332b89520Ae408424006` (Safe) | `0x3d565Ec28595c1a0710ABCBd8C0F979d31E38704` (MultiSig) | `0x1000000000000000000000000000000000000000` (MultiSig) |
 | **DiodeToken (Proxy)** | `0x2bDC3e3441Dd5540eA50920C158405Ccd5727De2` (v1 `0x65a7d19e2b2de17eb7121086202ff3b0aec4a874`) | `0x434116a99619f2B465A137199C38c1Aab0353913` (v1 shanghai `0x0c18B27a73722D80944DCA7cB0F2711D4bF28318`) | Native coin |
-| **Registry (Proxy / Impl)** | `0xfbfAF5BfF947869490C05d949c1BA5e260D6bd6E` (v114 `0xcC667fd51B307FdEb14b3d1738193cbb91cbC331`) | `0xD78653669fd3df4dF8F3141Ffa53462121d117a4` (v114 `0xfD52Af8B15BB3D6b86460C6332A6eea1bc1f14b6`) | `0x5000000000000000000000000000000000000000` (`DiodeRegistry`) |
+| **Registry (Proxy / Impl)** | `0xfbfAF5BfF947869490C05d949c1BA5e260D6bd6E` (v115 `0x2Bb7fF613bDB8750BA78f9c8D0D67211c5861C10`) | `0xD78653669fd3df4dF8F3141Ffa53462121d117a4` (v114 `0xfD52Af8B15BB3D6b86460C6332A6eea1bc1f14b6`) | `0x5000000000000000000000000000000000000000` (`DiodeRegistry`) |
 | **FleetContractFactory** | `0x458b0bd5e346F9C64D07cb275f134E25B310Aa3D` (v110) | `0xa21D0a54dFee3Ff4B9f82959C09B538863744839` | — |
 | **FleetContractUpgradeable** | `0x86f282834abbaaa082b4a9b472239487a42f3871` (v400) | `0x03309D8Ac093bf3F64a825B1D49D3fce48436427` (v400) | `0x3a887beeeee533a6799C0C9ac6fC69c022B57f4C` (v1) |
 | **DevFleetContract** | `0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D` (v110 `0x9B24EfcCBace6C485aC5E5F823D25EAFfB616A65`) | `0x8aFe08d333f785C818199a5bdc7A52ac6Ffc492A` (v110 `0x75637505b914eC9C6e9B8eDe383605cD117b0C99`) | `0x6000000000000000000000000000000000000000` |
@@ -389,7 +389,7 @@ Every unit of integer-division truncation dust (`netRelayPool - totalPaid`) goes
 
 ### Skipped-Epoch Resilience
 
-Because v112–v114 store activity inside `epochActivity[epoch]` rather than overwriting a single struct:
+Because v112+ store activity inside `epochActivity[epoch]` rather than overwriting a single struct:
 - If tickets are submitted in epoch `E+1`, and **no** transaction touches the fleet during epoch `E+2`, the fleet's bucket `epochActivity[E+1]` remains untouched.
 - When `EndEpochForFleet(F)` finally runs in epoch `E+3`, `settleEpoch = fleet.currentEpoch = E+1`, so it settles the `E+1` traffic once, deducts **1%** once (not 2%), and advances `fleet.currentEpoch` directly to `E+3`.
 
@@ -438,7 +438,7 @@ Because v112–v114 store activity inside `epochActivity[epoch]` rather than ove
 
 ## 8. Legacy Diode L1 vs Current Architecture
 
-| Feature | Legacy `DiodeRegistry` + `DiodeStake` (Diode L1) | Current `DiodeRegistryLight` v114 (Moonbeam / Base) |
+| Feature | Legacy `DiodeRegistry` + `DiodeStake` (Diode L1) | Current `DiodeRegistryLight` v115 (Base) / v114 (Moonbeam) |
 |---|---|---|
 | **Currency** | Native coin (`msg.value` / `.transfer`) | ERC-20 `DiodeToken` (`SafeERC20`) |
 | **Epoch Clock** | Block-based: `BlocksPerEpoch = 40320` (~7 days at 15s/block target; comment says ~1 month) | Time-based: `SecondsPerEpoch = 2_592_000` (30 days) |
@@ -461,7 +461,7 @@ Because v112–v114 store activity inside `epochActivity[epoch]` rather than ove
 1. **`unchecked` Arithmetic Overflow Regression in `DiodeRegistryLight` (Fixed in Working Tree)**
    - In commit `83efa06` (v111), `EndEpochForFleet` used `Math.mulDiv(reward, node.score, fleet.score)` to prevent overflow on large client-signed `totalBytes`/`totalConnections`.
    - In commit `072b603` (v112–v114 deployed on Base/Moonbeam), the gas optimization replaced `Math.mulDiv` with `unchecked { uint256 value = (reward * nodeScore) / fleetScore; }` and wrapped score accumulation in `unchecked`.
-   - **Impact on currently deployed v114**: A single allowlisted client signing an artificially huge `totalBytes` (e.g., `type(uint256).max / 10_000` with an 18-decimal fleet balance) causes `reward * nodeScore` to **silently wrap modulo $2^{256}$**, underpaying the relay and leaking the difference to `foundationWithdrawableBalance`. Previously `testReward_Overflow_Fix` only checked that `EndEpochForAllFleets()` did not revert.
+   - **Impact on v114 (fixed in Base v115)**: A single allowlisted client signing an artificially huge `totalBytes` (e.g., `type(uint256).max / 10_000` with an 18-decimal fleet balance) causes `reward * nodeScore` to **silently wrap modulo $2^{256}$**, underpaying the relay and leaking the difference to `foundationWithdrawableBalance`. Previously `testReward_Overflow_Fix` only checked that `EndEpochForAllFleets()` did not revert.
    - **Fix applied in `contracts/DiodeRegistryLight.sol`**: Restored `Math.mulDiv(reward, nodeScore, fleetScore)` in `EndEpochForFleet` (keeping only `unchecked { ++n; }`), removed `unchecked` around score accumulation in `updateTrafficCount`, and updated `testReward_Overflow_Fix` to assert exact `RelayRewards` and `foundationWithdrawableBalance` values. *(Deployed proxies require upgrading to pick up this fix.)*
 
 2. **Fresh Fleet `fleet.currentEpoch == 0` Immediate Unstake**

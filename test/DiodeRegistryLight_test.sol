@@ -328,6 +328,6 @@ contract DiodeRegistryLightTest is Test {
 
         assertEq(reg.GetFleet(fleet1).score, 0, "open score cleared after settle");
         assertEq(reg.GetClientScoreForEpoch(fleet1, activityEpoch, relay, alice), 3077);
-        assertEq(reg.Version(), 114);
+        assertEq(reg.Version(), 115);
     }
 }
