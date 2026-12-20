@@ -949,7 +949,7 @@ contract ZTNAPerimeterContract is FleetContractUpgradeable, IZTNAContract {
     }
 
     function Version() external pure override(FleetContractUpgradeable, IZTNAContract) returns (uint256) {
-        return 806;
+        return 807;
     }
 
     function Type() external pure returns (bytes32) {

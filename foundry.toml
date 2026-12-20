@@ -1,5 +1,5 @@
 [profile.default]
-#evm_version = "constantinople"
+evm_version = "prague"
 optimizer = true
 optimizer_runs = 200
 remappings = ["cross=lib/diode"]
