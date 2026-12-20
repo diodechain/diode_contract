@@ -288,8 +288,14 @@ contract DiodeRegistryLightTest is Test {
 
         vm.warp(block.timestamp + reg.SecondsPerEpoch() + 1);
         // This will revert with Panic(0x11) under the old code,
-        // but should pass cleanly with the new Math.mulDiv fix.
+        // and silently wrap under unchecked arithmetic,
+        // but must pay exact rewards with Math.mulDiv.
         reg.EndEpochForAllFleets();
+
+        uint256 expectedReward = amount / 100;
+        uint256 expectedTax = expectedReward / 100;
+        assertEq(reg.RelayRewards(address(relay1)), expectedReward - expectedTax, "exact relay reward");
+        assertEq(reg.foundationWithdrawableBalance(), expectedTax, "exact foundation tax");
     }
 
     function testEpochScopedHistoricalClientScore() public {
