@@ -823,7 +823,7 @@ contract ZTNAPerimeterContractTest is Test {
         address deviceId = fleetContract.createDevice(address(0x100), "Fleet Device", "A device", "sensor", "Room 1");
 
         string memory fleetValue = fleetContract.getPropertyValue(deviceId, "fleet");
-        Assert.equal(fleetValue, "0x6000000000000000000000000000000000000000", "Should return default fleet when unset");
+        Assert.equal(fleetValue, "0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D", "Should return default fleet when unset");
     }
 
     function testFleetPropertyOverridesDefaultWhenDeviceSet() public {
@@ -848,7 +848,7 @@ contract ZTNAPerimeterContractTest is Test {
         string memory fleetValue = fleetContract.getPropertyValue(deviceId, "fleet");
         Assert.equal(
             fleetValue,
-            "0x6000000000000000000000000000000000000000",
+            "0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D",
             "Should return default fleet when tag has no fleet"
         );
     }

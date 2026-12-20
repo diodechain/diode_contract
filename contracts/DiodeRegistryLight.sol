@@ -8,6 +8,7 @@ pragma experimental ABIEncoderV2;
 import "./deps/IERC20.sol";
 import "./deps/SafeERC20.sol";
 import "./deps/Utils.sol";
+import "./deps/math/Math.sol";
 import "./deps/Initializable.sol";
 import "./IFleetContract.sol";
 
@@ -269,12 +270,12 @@ contract DiodeRegistryLight is Initializable {
                 address nodeAddress = act.nodeArray[n];
                 uint256 nodeScore = act.nodeScores[n];
 
+                uint256 value = Math.mulDiv(reward, nodeScore, fleetScore);
+                if (value > 0) {
+                    relayRewards[nodeAddress].reward += value;
+                    totalPaid += value;
+                }
                 unchecked {
-                    uint256 value = (reward * nodeScore) / fleetScore;
-                    if (value > 0) {
-                        relayRewards[nodeAddress].reward += value;
-                        totalPaid += value;
-                    }
                     ++n;
                 }
             }
@@ -479,11 +480,9 @@ contract DiodeRegistryLight is Initializable {
 
         if (score > client.score) {
             uint256 delta = score - client.score;
-            unchecked {
-                client.score += delta;
-                act.score += delta;
-                act.nodeScores[nodeIdx - 1] += delta;
-            }
+            client.score += delta;
+            act.score += delta;
+            act.nodeScores[nodeIdx - 1] += delta;
         }
     }
 

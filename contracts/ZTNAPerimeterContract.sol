@@ -113,7 +113,7 @@ contract ZTNAPerimeterContract is FleetContractUpgradeable, IZTNAContract {
 
     // Static default tag id used for fallback properties (not a real tag).
     address private constant DEFAULT_TAG_ID = address(uint160(uint256(keccak256("diode_default_tag"))));
-    string private constant DEFAULT_FLEET_VALUE = "0x6000000000000000000000000000000000000000";
+    string private constant DEFAULT_FLEET_VALUE = "0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D";
 
     // Override initialize to include label
     function initialize(address payable _owner, string memory _label) public initializer {
