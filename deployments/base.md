@@ -77,6 +77,9 @@ DEVFLEET:
     0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D Proxy.sol
     0x9B24EfcCBace6C485aC5E5F823D25EAFfB616A65 DevFleetContract.sol v110
 
+COLLABFLEET:
+    0x136f171cECfe637Db1B6492df6c79b9f09611577 Proxy8.sol (via FleetContractFactory -> FleetContractUpgradeable v400; operator/accountant 0x16685ec02A1160DcA36fCB54B9673b4BA547b26C)
+
 NODEREGISTRY:
     0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6 Proxy.sol
     0x58aaa43434e147F4EE076fae8804abA1bf1d802b DiodeNodeRegistry.sol v104

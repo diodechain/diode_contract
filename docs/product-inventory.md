@@ -143,14 +143,14 @@ flowchart TB
 
 | Contract | Base Mainnet (`8453`) | Oasis Sapphire (`23294`) | Diode L1 (`15`) | Moonbeam (`1284`, Retired) | Live Verified State (`2026-12-26`) |
 | --- | --- | --- | --- | --- | --- |
-| **Foundation** | `0x3F3CD5038e4ebDf9dDA2332b89520Ae408424006` (Safe 1-of-5) | `0xDA92764BB12E91010D132BcDd8e4a0270EE25fc9` | `0x1000000000000000000000000000000000000000` | `0x3d565Ec28595c1a0710ABCBd8C0F979d31E38704` | Base Safe active (nonce `20`) |
+| **Foundation** | `0x3F3CD5038e4ebDf9dDA2332b89520Ae408424006` (Safe 1-of-5) | `0xDA92764BB12E91010D132BcDd8e4a0270EE25fc9` | `0x1000000000000000000000000000000000000000` | `0x3d565Ec28595c1a0710ABCBd8C0F979d31E38704` | Base Safe active (nonce `24`) |
 | **DIODE Token** | `0x2bDC3e3441Dd5540eA50920C158405Ccd5727De2` (v1) | — | Native DIODE | `0x434116a99619f2B465A137199C38c1Aab0353913` | Base active |
 | **Bridge** | `0x988C891e92678e06bf0e7F01c9327208EE294a5c` (v3) | — | `0x2c303A315a1Ee4c377E28121BaF30146e229731b` | `0xA32a9eD71fBF22e6D197c13725Ad61958e9a4499` | Base v3 deployed; **no web UI yet** |
-| **DiodeRegistry(Light)** | `0xfbfAF5BfF947869490C05d949c1BA5e260D6bd6E` (**v115**, impl `0x2Bb7fF61...`) | — | `0x5000000000000000000000000000000000000000` | `0xD78653669fd3df4dF8F3141Ffa53462121d117a4` (v114) | Base: **`Version=115`, `FleetArrayLength=0`, `balance=0 DIODE`** |
-| **DiodeNodeRegistry** | `0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6` (**v105**, impl `0x6E1c9C5e...`) | — | — | `0xc4b466f63c0A31302Bc8A688A7c90e1199Bb6f84` (v104) | Base: **`version=105`, `getNodes=[]`** |
+| **DiodeRegistry(Light)** | `0xfbfAF5BfF947869490C05d949c1BA5e260D6bd6E` (**v115**, impl `0x2Bb7fF61...`) | — | `0x5000000000000000000000000000000000000000` | `0xD78653669fd3df4dF8F3141Ffa53462121d117a4` (v114) | Base: **`Version=115`, `FleetArrayLength=2`, `balance=5,577.1299 DIODE`** |
+| **DiodeNodeRegistry** | `0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6` (**v105**, impl `0x6E1c9C5e...`) | — | — | `0xc4b466f63c0A31302Bc8A688A7c90e1199Bb6f84` (v104) | Base: **`version=105`, `getNodes=243`, `balance=9,067.97972 DIODE`** |
 | **FleetContractFactory** | `0x458b0bd5e346F9C64D07cb275f134E25B310Aa3D` (v110, impl v400 `0x86f28283...`) | — | `0x3a887bee...` | `0xa21D0a54dFee3Ff4B9f82959C09B538863744839` | Base deployed |
-| **DevFleet** | `0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D` (v110) | — | `0x6000000000000000000000000000000000000000` | `0x8aFe08d333f785C818199a5bdc7A52ac6Ffc492A` | Base deployed |
-| **Collab Fleet** | **NOT DEPLOYED** (`0x0d3b95...` has no code on Base) | — | — | `0x0d3b95b38846Fa77997e3A56ff06aBDcd4D5d902` | **Missing on Base** (hardcoded in `ddrive` & `console`) |
+| **DevFleet** | `0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D` (v110) | — | `0x6000000000000000000000000000000000000000` | `0x8aFe08d333f785C818199a5bdc7A52ac6Ffc492A` | Base deployed; **staked `1,077.1299 DIODE`** |
+| **Collab Fleet** | `0x136f171cECfe637Db1B6492df6c79b9f09611577` (Proxy8 / v400) | — | — | `0x0d3b95b38846Fa77997e3A56ff06aBDcd4D5d902` | **Deployed & staked (`4,500 DIODE`, `405` devices, Console operator)**; update `ddrive`/`console` |
 | **UpgradeLedger (Plus)** | `0x8c02bBFC24f5f7f4095D8e234263F9d35CbB7a1d` (**v102**) | — | — | `0xc933776dA2F9FdC1E4531aD592A3fe5d0d964737` (v101) | Base: **`Version=102`, `balance=0 DIODE`** |
 | **YieldVault** | **NOT DEPLOYED** | — | — | `0x475C7B4dec01F9F524D96Ad1baB8c06558118A97` | Moonbeam-only |
 | **BNS** | `0x87C1D1304944a9EA16aF18CB777E3CeE0D3dACEa` (**v400**) | v1 `0xBC7a66a8...`<br/>v2 `0x6cbf1035...` (v320) | `0xaf60faa5cd840b724742f1af116168276112d6a6` | `0x8a093e3A83F63A00FFFC4729aa55482845a49294` | Base `Version=400` |
@@ -162,7 +162,7 @@ flowchart TB
 ## 5. Per-Property Status Review
 
 1. **Console (`console.diode.io`):** Up (HTTP 200), but `master` is pinned to Moonbeam (`1284`) with an old `diode_client_ex` commit that lacks Base support. Open **PR #68** (`Migrate Console from Moonbeam to Base`) by `tuhalf` has been waiting since Sep 2026.
-2. **Node Rewards & Dashboard:** All three UI/payout tools (`diode.io/network/`, `diodenetwork.io`, `bandwidth_growth_program`) are still Moonbeam-only. Even more critically, Base `DiodeRegistryLight` v115 has **0 fleets / 0 DIODE** and Base `DiodeNodeRegistry` v105 has **`[]` nodes**, so no Base rewards are accruing yet.
+2. **Node Rewards & Dashboard:** All three UI/payout tools (`diode.io/network/`, `diodenetwork.io`, `bandwidth_growth_program`) are still Moonbeam-only. On-chain Base staking is now live (`DiodeRegistryLight` v115 has **2 fleets / `5,577.1299` DIODE** and `DiodeNodeRegistry` v105 has **`243` nodes / `9,067.97972` DIODE**).
 3. **Main Website (`diode.io`):** Marketing site and Collab downloads (`1.22.18`, Apple Silicon default) are actively maintained on GitHub Pages. Embedded Web3 apps (`/network/`, `/vesting/`, `/ztna/`, `/multisig/`) lag significantly behind the Base migration.
 4. **Collab Website (`collab.diode.io`):** Actively maintained (weekly SEO posts + Stripe Pricing Tables). No Web3 or `UpgradeLedger` checkout/boost UX exists; `/checkout.html` 404s (live permalink is `/checkout/`). Download links are at `1.22.18` (behind `v1.23.0`).
 5. **Update Server (`ddriveupdate.diode.link`):** Live and healthy on the monitor, with recent HTTP Range/streaming fixes merged (2026-12-20). However, `diode.lib.php` and `zones.lib.php` still have zero Base (`8453`) support (plus a newline typo in the OnFinality Moonbeam WS URL), blocking Base community zone validation and Base Drive-to-zone mapping for Stripe.
@@ -206,8 +206,8 @@ flowchart TB
 
 Source: `../moonbeam_end_of_life/findings-token-migration-design.md` (snapshot block **16572459**, Moonbeam DIODE `0x434116a9…3913` → Base DIODE `0x2bDC3e34…7De2`).
 
-- **Already credited on Base:** **`10,357,518.83 / 10,404,696.50` DIODE (99.55%)** across Phases `1`, `2.1`, `2.2`, `2.4`, `2.5`, and `2.6` (Foundation Safe nonce reached `18` after Phase 2.6).
-- **Remaining:** **`47,177.68` DIODE** across Phases `2.7`–`2.10` (+ skipped Phase `2.3` `10.95` DIODE).
+- **Already credited on Base:** **`10,380,676.37 / 10,404,696.50` DIODE (99.77%)** across Phases `1`, `2.1`, `2.2`, `2.4`, `2.5`, `2.6`, **`2.7`**, and **`2.8`** (Foundation Safe nonce `24`).
+- **Remaining:** **`24,020.14` DIODE** across Phases `2.9`–`2.10` (+ skipped Phase `2.3` `10.95` DIODE).
 
 | Phase | Bucket | Holders | DIODE | Status |
 | --- | --- | ---: | ---: | --- |
@@ -218,29 +218,28 @@ Source: `../moonbeam_end_of_life/findings-token-migration-design.md` (snapshot b
 | 2.4 | `DriveMember` identities | 27 | 9,368.56 | **Done** (2026-10-08) |
 | 2.5 | OZ `TokenVesting` | 36 | 99,864.29 | **Done** (2026-10-18) |
 | 2.6 | `YieldVault` vestings | 55 | 4,715,570.35 | **Done** (2026-10-18) |
-| **2.7** | **Fleet stakes (`DiodeRegistryLight`)** | 1 holder, 44 fleets | **14,089.56** | **Not started** |
-| **2.8** | **Node stakes (`DiodeNodeRegistry`)** | 1 holder, 243 nodes | **9,067.98** | **Not started** |
+| **2.7** | **Fleet stakes (`DiodeRegistryLight`)** | 1 holder, 44 fleets | **14,089.56** | **Done** (2026-12-26) |
+| **2.8** | **Node stakes (`DiodeNodeRegistry`)** | 1 holder, 243 nodes | **9,067.98** | **Done** (2026-12-26) |
 | 2.9 | DEX LP pairs (WGLMR / xcUSDT / xcUSDC) | 3 pools | 23,406.96 | Not started |
 | 2.10 | Other unclassified contracts | 7 | 602.22 | Not started |
 
 ### Critical Prerequisite Before Running Any Migration Script
-Two Base Foundation Safe upgrades were executed outside `scripts/migration/credit.py`:
+Both external Base Foundation Safe upgrades are recorded in `../moonbeam_end_of_life/migration/safe-external.log`:
 - Nonce `18 → 19` (2026-12-20): `DiodeRegistryLight` **v115** upgrade — `tx=0x417348e7bc8743aca28d252429fa77bf10f56cda6f612f0ad4ca106434621590`
 - Nonce `19 → 20` (2026-12-26): `DiodeNodeRegistry` **v105** upgrade — `tx=0x0c97a8bbd6fe4cfeb509beaa6fdb064d2f6cfad1bd370f9209fe1ac57903cdb3`
 
-Both must be appended to `../moonbeam_end_of_life/migration/safe-external.log` or `credit.py`'s Safe nonce balance check will halt before sending.
+### Phase 2.7 — Fleet Stakes (`14,089.56` DIODE) — **DONE (2026-12-26)**
+- Safe tx nonce `23 → 24` (`45` mints): `0x2fb340983c6f4d0ae8311b7145e01b68bdb6899ae7af5ce2fd3ef1ce6d1090a4`.
+- **Base Collab Fleet deployed:** `0x136f171cECfe637Db1B6492df6c79b9f09611577` (Proxy8 / v400, create tx `0x8c94c15440717cc265c2cd5ee7feade2189a5a969ac456b9f05c0a7b4b389f1c`), populated with all **405** Moonbeam devices (`AddDeviceBatch` × 5), staked **`4,500` DIODE** (`0xd70230c1a7dc59c13de75e1120862d9a7b786a887ddfe3ba741b625c1e41b33e`), and transferred operator/accountant to Console wallet `0x16685ec02A1160DcA36fCB54B9673b4BA547b26C` (`0x3a9c3adb7f6a73b6ed4e44aea5fd4ba82dba328cb65c746373f733eab0d98550`).
+- **Base DevFleet staked:** `0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D` staked **`1,077.1299` DIODE** (`0x8fb99740988d21aa4cec695e0e1a27f95e63b6a5844bcb1aae2068f49f6ca651`).
+- **42 dormant fleets (`8,489.56` DIODE):** 0 in Console DB, 0 active in epoch `688`, all 33 unique accountants are EOAs (`Operator == Accountant`; `0xe8caea0a…33ad` is EIP-7702 delegated EOA) — credited directly to the 33 EOA accountants on Base.
+- **Remainder (`22.8701` DIODE = `0.228701` foundation + `22.641399` unclaimed relay rewards):** credited to Base Foundation Safe.
+- **Next:** Update hardcoded Collab Fleet address in `ddrive` and `console` PR #68 to `0x136f171cECfe637Db1B6492df6c79b9f09611577`.
 
-### Phase 2.7 — Fleet Stakes (`14,089.56` DIODE)
-- `export-diode-registry-light-fleets.csv`: **44 fleets**, `sum(Held) = 14,066.6899 DIODE` (all in `CurrentBalance`, `0` withdraw requests).
-- Remainder vs. registry balance (`14,089.56`): **`22.8701 DIODE`** (`foundationWithdrawableBalance` + unclaimed `relayRewards`).
-- Only **2 fleets** were active in epoch `688`: Collab Fleet (`0x0d3b95…`, `4,500 DIODE`) and DevFleet (`0x8aFe08…`, `1,077.1299 DIODE`). The other 42 fleets (`8,489.56 DIODE`) had `CurrentEpoch = 0, Score = 0`.
-- **Contract capability:** Base `DiodeRegistryLight.ContractStake(IFleetContract, uint256)` is **permissionless** — no contract upgrade is required.
-- **Required work:** (1) Stake `1,077.1299 DIODE` into existing Base DevFleet `0x5c6ED819…`; (2) deploy a Base Collab Fleet contract and stake `4,500 DIODE` (and update `ddrive`/`console`); (3) export Moonbeam `owner()`/`operator()`/`accountant()` for the 42 other fleets and cross-check Console DB to either re-stake active Console fleets or credit dormant fleets to their owners; (4) reconcile the `22.8701 DIODE` remainder (Foundation share vs. relay rewards).
-
-### Phase 2.8 — Node Stakes (`9,067.97972` DIODE)
-- `export-diode-node-registry-stakes.csv`: **243 nodes**, `sum(Stake) = 9,067.97972 DIODE` (`0.00000` diff vs. snapshot balance).
-- **`52` nodes** have a non-zero `Accountant`; **`191` nodes** have `Accountant = 0x0` (including the 6 Diode seed nodes at `10 DIODE` each).
-- **Status (2026-12-26):** Base `DiodeNodeRegistry` proxy `0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6` has been **upgraded to v105** (impl `0x6E1c9C5eeC605Db8498e97a4F1f3130aE16af24a`, tx `0x0c97a8bbd6fe4cfeb509beaa6fdb064d2f6cfad1bd370f9209fe1ac57903cdb3`) with `onlyFoundation` batch `migrateNodes`. Empirically validated on an Anvil Base fork with all 243 nodes in 3 batches of 81 (`~8.0M` gas/batch). Next: execute Phase 2.8 mint + approve + 3× `migrateNodes` calls on Base mainnet.
+### Phase 2.8 — Node Stakes (`9,067.97972` DIODE) — **DONE (2026-12-26)**
+- Upgraded Base `DiodeNodeRegistry` (`0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6`) to **v105** (impl `0x6E1c9C5eeC605Db8498e97a4F1f3130aE16af24a`, tx `0x0c97a8bbd6fe4cfeb509beaa6fdb064d2f6cfad1bd370f9209fe1ac57903cdb3`).
+- Migrated all **243** Moonbeam nodes in 3 Safe MultiSend batches of 81 (nonces `20`–`22`: `0x0387fc26…a588`, `0x9c145659…4252`, `0xdc5c63cb…879a`).
+- Verified live: `getNodes().length = 243`, `getNodesAbove(1 DIODE).length = 243`, `Token.balanceOf(proxy) = 9,067.97972 DIODE`.
 
 ### Phase 2.9, Phase 2.10 & Snapshot Block
 - **Phase 2.9 (`23,406.96` DIODE across 3 DEX LP pools):** Needs LP holder + reserve export at snapshot block before deciding pro-rata LP credit vs. Foundation.
