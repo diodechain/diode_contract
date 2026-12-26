@@ -84,6 +84,40 @@ contract DiodeNodeRegistry is Initializable, ChangeTracker {
         update_change_tracker();
     }
 
+    function migrateNodes(
+        address[] calldata _nodeAddresses,
+        address[] calldata _accountants,
+        uint256[] calldata _stakes
+    ) external {
+        require(msg.sender == Foundation, "Only the foundation can migrate");
+
+        uint256 len = _nodeAddresses.length;
+        require(len == _accountants.length && len == _stakes.length, "Array length mismatch");
+
+        uint256 totalStake = 0;
+        for (uint256 i = 0; i < len; i++) {
+            address nodeAddr = _nodeAddresses[i];
+            uint256 stake = _stakes[i];
+
+            require(nodeAddr != address(0), "Invalid node address");
+            require(stake > 0, "Stake must be greater than zero");
+            require(stake >= minimumStake, "Node must have at least minimum stake");
+            require(!nodesSet.IsMember(nodeAddr), "Node already registered");
+
+            Node storage node = nodes[nodeAddr];
+            node.accountant = _accountants[i];
+            node.nodeAddress = nodeAddr;
+            node.stake = stake;
+            nodesSet.Add(nodeAddr);
+            totalStake = totalStake.add(stake);
+        }
+
+        if (totalStake > 0) {
+            Token.safeTransferFrom(msg.sender, address(this), totalStake);
+            update_change_tracker();
+        }
+    }
+
     function getNodes() public view returns (address[] memory) {
         return nodesSet.Members();
     }
@@ -109,6 +143,6 @@ contract DiodeNodeRegistry is Initializable, ChangeTracker {
     }
 
     function version() public pure returns (uint256) {
-        return 104;
+        return 105;
     }
 }
