@@ -19,8 +19,8 @@ flowchart TB
 
     subgraph Infra["Relay, Gateway & Backend Layer"]
         Seeds["diode_node (v1.4.18 live on 6 seeds)<br/>eu1/eu2/us1/us2/as1/as2.prenet.diode.io"]
-        LinkGW["diode.link Gateway (diode_client)<br/>45.79.224.174"]
-        ShareGW["share.diode.link (diode_drive_gateway)<br/>154.12.242.89 / 154.53.54.101 / 66.94.117.144"]
+        LinkGW["diode.link Gateway (diode_client v1.18.11)<br/>45.79.224.174"]
+        ShareGW["share.diode.link (diode_drive_gateway)<br/>154.12.242.89 + 154.53.54.101 / 66.94.117.144"]
         Updater["ddriveupdate.diode.link (update-server)<br/>Diode Web3 publish -> php-cgi"]
         Console["console.diode.io (console)<br/>45.33.83.139"]
         ZTNAAPI["ztna-dev-api / ztna-api (ztna_backend)<br/>23.239.21.50 (port 4040 logs)"]
@@ -30,7 +30,7 @@ flowchart TB
 
     subgraph Products["User-Facing Products & Websites"]
         DDrive["Diode Collab / dDrive<br/>v1.23.0 tagged (1.22.18 on sites)"]
-        CLI["diode_client CLI<br/>v1.18.10 released (master: Base-ready)"]
+        CLI["diode_client CLI<br/>v1.18.11 tagged (CI finishing)"]
         DiodeIO["diode.io (GitHub Pages)<br/>/network/ /vesting/ /ztna/ /prenet/ /status/"]
         CollabIO["collab.diode.io (GitHub Pages)<br/>Marketing + Stripe Checkout"]
         DiodeNet["diodenetwork.io<br/>(diodenetwork-dev-2025)"]
@@ -57,12 +57,13 @@ flowchart TB
     ShareGW --> Base
     ShareGW --> L1
     ShareGW --> Oasis
+    ShareGW -.->|"tickets still 1284 (127b8f8b)"| Moonbeam
 
-    Updater -.->|"no Base support yet"| Moonbeam
+    Updater --> Base
     Updater --> L1
     Updater --> Oasis
 
-    Console -.->|"PR #68 pending"| Moonbeam
+    Console --> Base
     ZTNAWeb --> ZTNAAPI
     ZTNAWeb --> Oasis
     ZTNAAPI --> Oasis
@@ -93,8 +94,9 @@ flowchart TB
 | **5** | **Update Server** | [diodechain/update-server](https://github.com/diodechain/update-server) | `https://ddriveupdate.diode.link` (HTTP 200, UP on monitor)<br/>`/stable`, `/zones`, `/publish_zone`, Stripe API | VPS `172.104.30.199` (Linode, SSH alias `update-server`, `/opt/update-server`), Diode Web3 publish (`ddriveupdate.diode`, `cgi.exs` -> `php-cgi`) | **`master` @ `637deeb`** (PR #15 merged & live, 2026-12-26); **Open PR #13** (`lapsed-subscription-billing-key`) | **Base (`8453`)**, Diode L1 (`15`), Oasis (`23294`), Moonbeam (`1284` legacy) | **Live on Base (verified `get_zone_id` & `zone_filter`)** |
 | **6a** | **Registry API & Referral Bot** | [diodechain/referral_bot](https://github.com/diodechain/referral_bot)<br/>[diodechain/referral_bot_api](https://github.com/diodechain/referral_bot_api) | `https://registrar-prod.diode.link:8008` (`registrar.diode`, HTTP **404**)<br/>Staging: `registrar-staging.diode.link:8008` | VPS `45.79.82.167:21891` (`#diode-registrar`); dev `198.74.53.95`; `diode-referral-bot` SSH alias `213.199.48.30:45892` (**SSH unreachable** from workstation) | `referral_bot` @ `249065f` (2026-08-11); `referral_bot_api` @ `c5888ef` (2026-08-11) | Hardcoded **`chain_id = 1284` (Moonbeam)** in `node_scraper.py` | **DOWN (404 / monitor status `3`), Moonbeam-only, SSH unreachable** |
 | **6b** | **Monitor Bot** | [diodechain/monitor-bot](https://github.com/diodechain/monitor-bot) | `https://monitor.testnet.diode.io` (HTTP 200)<br/>Also `monitor.prenet.diode.io` | VPS `172.105.17.101` (daemontools, `mix run --no-halt`, CertMagex) | `master` @ `e63aa35` (2026-12-26) | Base (`8453`), Diode L1 (`15`), Oasis (`23294`) | **Live & healthy** |
-| **7** | **Diode Drive / Collab** | [diodechain/ddrive](https://github.com/diodechain/ddrive)<br/>[ddrive_android](https://github.com/diodechain/ddrive_android), [ddrive_ios](https://github.com/diodechain/ddrive_ios), [ddrive_flutter](https://github.com/diodechain/ddrive_flutter)<br/>[diode_drive_gateway](https://github.com/diodechain/diode_drive_gateway) | Installers: `download.diode.io` / GH Actions<br/>OTA: `ddriveupdate.diode.link`<br/>Shares: `https://share.diode.link` (HTTP 302 -> `diode.io`) | App peers: `198.58.120.67:21891` (`ddrive-bot`), `66.175.221.136:21891` (`ddrive-peer`)<br/>Share GW: `154.12.242.89`, `66.94.117.144` (DNS), `154.53.54.101` (remote/monitor) | `ddrive`: tag **`v1.23.0`** / **Open PR #4348** (Base Collab Fleet)<br/>`gateway`: `origin/master` @ `55d5e92` (2026-08-28) | Active: Base (`8453`), Diode L1 (`15`), Oasis (`23294`). Moonbeam retired + migration map embedded. | **Mostly Base-ready (PR #4348 pending)** |
+| **7** | **Diode Drive / Collab** | [diodechain/ddrive](https://github.com/diodechain/ddrive)<br/>[ddrive_android](https://github.com/diodechain/ddrive_android), [ddrive_ios](https://github.com/diodechain/ddrive_ios), [ddrive_flutter](https://github.com/diodechain/ddrive_flutter) | Installers: `download.diode.io` / GH Actions<br/>OTA: `ddriveupdate.diode.link` | App peers: `198.58.120.67:21891` (`ddrive-bot`), `66.175.221.136:21891` (`ddrive-peer`) | Tag **`v1.23.0`**; **`ddrive#4348` merged** (Base Collab Fleet, needs OTA) | Active: Base (`8453`), Diode L1 (`15`), Oasis (`23294`). Moonbeam retired + migration map embedded. | **Base-ready (needs OTA for `#4348`)** |
 | **7b** | **Plus Staking / Upgrade Contract** | [diodechain/diode_contract](https://github.com/diodechain/diode_contract) (`UpgradeLedger.sol` v102) | Base Proxy `0x8c02bBFC24f5f7f4095D8e234263F9d35CbB7a1d`<br/>(Moonbeam legacy `0xc933776d...`) | On-chain Base (`8453`) | v102 live on Base (`0 DIODE` balance); wired in `ddrive` (`Model.ProfileBoost`, 10 DIODE/mo) | **Base (`8453`)** (DIODE `0x2bDC3e34...`) | **Deployed, unused (`0 DIODE`); payment ledger, NOT withdrawable staking** |
+| **7c** | **Diode Drive Gateway** | [diodechain/diode_drive_gateway](https://github.com/diodechain/diode_drive_gateway) | `https://share.diode.link` (HTTP 302 → `diode.io`)<br/>`https://share-dev.diode.link` | Contabo VPS 1: `154.53.54.101` + `66.94.117.144` (dual-IP `eth0`, `gateway` + `gateway-dev`)<br/>Contabo VPS 2: `154.12.242.89` (`gateway2`) | Live `origin/master` @ `55d5e92` (2026-08-28) on all 3 targets; local checkout stale @ `88cb2d4` | BNS: Base (`8453`), L1 (`15`), Oasis (`23294`). **Tickets/DevFleet:** still **Moonbeam `1284` / `0x8aFe08d3…`** (`diode_client_ex` `127b8f8b`) | **Needs `diode_client_ex` bump → `d1827d4` + `nil`-shell guard** |
 | **8a** | **ZTNA (Legacy Web UI)** | [diodechain/website](https://github.com/diodechain/website) (`/ztna/`) | `https://diode.io/ztna/` (HTTP 200) | GitHub Pages | Last commit `60ce9f7` (2025-10-21) | **Oasis Sapphire (`23294`)** — Registry `0xf90314E3...`, old v1 BNS `0xBC7a66a8...` | **Superseded / Legacy** |
 | **8b** | **ZTNA (Active Stack)** | `diodestatic/ztna` (prod FE)<br/>[diodechain/ztna-dev](https://github.com/diodechain/ztna-dev) (dev FE)<br/>[diodechain/ztna_backend](https://github.com/diodechain/ztna_backend) (API)<br/>[diodechain/diode_contract](https://github.com/diodechain/diode_contract) | `https://ztna.diode.io/` (HTTP 200)<br/>`https://ztna-dev.diode.io/` (302 GH auth)<br/>`https://ztna-dev-api.diode.io` (404 root) | Prod FE: CloudCannon (`sites.cloudcannon.com`)<br/>Dev FE: GH Pages<br/>API VPS: `23.239.21.50` (`ztna-dev-api`), `ztna-api.diode.io` (port 4040 logs) | `ztna-dev` @ `b4ad1e7` (2026-04-01)<br/>`ztna_backend` @ `09e3553` (2026-02-27)<br/>Live Oasis Perimeter: **v806** (repo HEAD **v807**) | **Oasis Sapphire (`23294`)** (v807 sets default fleet to Base DevFleet) | **Live but misconfigured (prod FE -> dev API; v807 undeployed; v1 BNS)** |
 | **9** | **Other Website Features** | [diodechain/website](https://github.com/diodechain/website), [token-vesting-ui](https://github.com/diodechain/token-vesting-ui) | `/network/#/bridge`, `/network/#/vault`, `/vesting/`, `/prenet/`, `/status/`, `/multisig/` | GitHub Pages | `token-vesting-ui` @ `171cfe5` (2025-04-05); `website/prenet` updated 2026-08-02 | Bridge/Vault/Vesting: **Moonbeam (`1284`)** / L1 (`15`). Explorer (`/prenet/`): L1, Base, Oasis, MB, ICP. | **Bridge/Vault/Vesting lack Base; Status OK; Multisig legacy** |
@@ -119,9 +121,8 @@ flowchart TB
 | **Seed Relay (extra)** | `as3.prenet.diode.io` | `root@as3.prenet.diode.io` | Unknown | Listed in `devops/servers.py` & `fabfile.exs`; not in `monitor-bot` |
 | **Staging Relay** | `staging.diode.io` | `root@staging.diode.io` | Unknown | Diode Staging node (chain ID 13) |
 | **Public Gateway** | `diode.link`, `*.diode.link`, `diodenetwork.io`, `ddriveupdate.diode.link` | `45.79.224.174` (`root@diode.link`) | Linode | `diode_client gateway` (TLS reverse proxy + ACME) |
-| **Share Gateway 1** | `share.diode.link` (remote `gateway` / `gateway-dev`) | `154.53.54.101` (`root@154.53.54.101`) | Contabo | `diode_drive_gateway` (`/opt/diode_drive_gateway`, `/opt/share-dev`); monitored as `SSL share(1).diode.link` |
-| **Share Gateway 2** | `share.diode.link` (remote `gateway2`) | `154.12.242.89` (`root@154.12.242.89`) | Contabo | `diode_drive_gateway`; in live DNS + `SSL share(2).diode.link` |
-| **Share Gateway DNS** | `share.diode.link` (2nd A record) | `66.94.117.144` | Unknown | Live DNS A record + `production-debugging.md` (drift vs `154.53.54.101`) |
+| **Share Gateway 1** | `share.diode.link` (remote `gateway` / `gateway-dev`) | `154.53.54.101` & `66.94.117.144` (dual-IP `eth0`, same VPS) | Contabo | `diode_drive_gateway` (`/opt/diode_drive_gateway`, `/opt/share-dev`, both on `55d5e92`); DNS A record uses `66.94.117.144`, monitored as `SSL share(1).diode.link` (no DNS/IP drift) |
+| **Share Gateway 2** | `share.diode.link` (remote `gateway2`) | `154.12.242.89` (`root@154.12.242.89`) | Contabo | `diode_drive_gateway` (`/opt/diode_drive_gateway` on `55d5e92`); in live DNS + `SSL share(2).diode.link` |
 | **Console** | `console.diode.io` | `45.33.83.139` (SSH alias `console`) | Linode | `/opt/console` (Phoenix + SQLite + CertMagex, 80/443) |
 | **Monitor Bot** | `monitor.testnet.diode.io` / `monitor.prenet.diode.io` | `172.105.17.101` | Linode | `monitor-bot` (daemontools, 443 status API, GeoIP, PostHog proxy, FCM/APNs, Telegram) |
 | **Update Server** | `ddriveupdate.diode.link` / `ddriveupdate.diode` | `172.104.30.199` (`root@`, SSH alias `update-server`) | Linode | `/opt/update-server` (daemontools `cgi.exs` -> `php-cgi`, hourly dDrive packaging) |
@@ -150,7 +151,7 @@ flowchart TB
 | **DiodeNodeRegistry** | `0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6` (**v105**, impl `0x6E1c9C5e...`) | — | — | `0xc4b466f63c0A31302Bc8A688A7c90e1199Bb6f84` (v104) | Base: **`version=105`, `getNodes=243`, `balance=9,067.97972 DIODE`** |
 | **FleetContractFactory** | `0x458b0bd5e346F9C64D07cb275f134E25B310Aa3D` (v110, impl v400 `0x86f28283...`) | — | `0x3a887bee...` | `0xa21D0a54dFee3Ff4B9f82959C09B538863744839` | Base deployed |
 | **DevFleet** | `0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D` (v110) | — | `0x6000000000000000000000000000000000000000` | `0x8aFe08d333f785C818199a5bdc7A52ac6Ffc492A` | Base deployed; **staked `1,077.1299 DIODE`** |
-| **Collab Fleet** | `0x136f171cECfe637Db1B6492df6c79b9f09611577` (Proxy8 / v400) | — | — | `0x0d3b95b38846Fa77997e3A56ff06aBDcd4D5d902` | **Deployed & staked (`4,500 DIODE`, `405` devices, Console operator)**; live in Console `1.0.140`; PR `ddrive#4348` open |
+| **Collab Fleet** | `0x136f171cECfe637Db1B6492df6c79b9f09611577` (Proxy8 / v400) | — | — | `0x0d3b95b38846Fa77997e3A56ff06aBDcd4D5d902` | **Deployed & staked (`4,500 DIODE`, `405` devices, Console operator)**; live in Console `1.0.140`; `ddrive#4348` merged (needs OTA) |
 | **UpgradeLedger (Plus)** | `0x8c02bBFC24f5f7f4095D8e234263F9d35CbB7a1d` (**v102**) | — | — | `0xc933776dA2F9FdC1E4531aD592A3fe5d0d964737` (v101) | Base: **`Version=102`, `balance=0 DIODE`** |
 | **YieldVault** | **NOT DEPLOYED** | — | — | `0x475C7B4dec01F9F524D96Ad1baB8c06558118A97` | Moonbeam-only |
 | **BNS** | `0x87C1D1304944a9EA16aF18CB777E3CeE0D3dACEa` (**v400**) | v1 `0xBC7a66a8...`<br/>v2 `0x6cbf1035...` (v320) | `0xaf60faa5cd840b724742f1af116168276112d6a6` | `0x8a093e3A83F63A00FFFC4729aa55482845a49294` | Base `Version=400` |
@@ -169,7 +170,10 @@ flowchart TB
 6. **Registry API & Bots:**
    - `registrar-prod.diode.link:8008` (`referral_bot` / `referral_bot_api`) is **DOWN** on the live monitor (`status = 3`, HTTP `404`), and `node_scraper.py` hardcodes Moonbeam (`chain_id = 1284`).
    - `monitor-bot` is live and accurately checking Base/L1/Oasis blocks + Base ETH & Oasis ROSE node balances across 29 monitors (`run` and `watches.exs` are gitignored local/server configs; local workstation `watches.exs` is just an older Moonbeam copy).
-7. **Diode Drive / Collab (`ddrive` & `diode_drive_gateway`):** `ddrive` (`v1.23.0`) is actively shipping and mostly Base-ready (embedded Moonbeam→Base zone migration map, Base `UpgradeLedger` Profile Boost). Remaining blockers: **open PR `ddrive#4348`** updates hardcoded Collab Fleet `0x0d3b95…` → Base `0x136f171c…1577` (needs merge + OTA); signup still defaults to Diode L1 (`15`); and `diode_drive_gateway` (`origin/master` @ `55d5e92`) supports Base/Sapphire BNS shares but pins an older `diode_client_ex` (`127b8f8b`, pre-Base DevFleet) with DNS/IP drift (`66.94.117.144` vs `154.53.54.101`).
+7. **Diode Drive / Collab (`ddrive`):** `ddrive` (`v1.23.0`) is actively shipping and Base-ready (embedded Moonbeam→Base zone migration map, Base `UpgradeLedger` Profile Boost). **`ddrive#4348` is merged** (updates hardcoded Collab Fleet `0x0d3b95…` → Base `0x136f171c…1577`) — needs an OTA update to reach clients. Signup still defaults to Diode L1 (`15`).
+7c. **Diode Drive Gateway (`diode_drive_gateway` / `share.diode.link`):** Live on `origin/master` @ `55d5e92` across both Contabo servers (`154.53.54.101` + `66.94.117.144` dual-IP on the same `eth0` hosting `gateway` + `gateway-dev` — no DNS/IP drift — and `154.12.242.89` hosting `gateway2`). Local checkout `../diode_drive_gateway` is stale at `88cb2d4`. BNS resolution already checks Base (`8453`), Diode L1 (`15`), and Oasis Sapphire (`23294`), **but two updates are needed before retiring Moonbeam compatibility:**
+    - **Bump `diode_client_ex` `127b8f8b` → `d1827d4`:** `127b8f8b` still defaults relay tickets to **Moonbeam (`1284`)** and **Moonbeam DevFleet `0x8aFe08d3…`**, whereas `d1827d4` switches tickets to Base (`8453`) / Base DevFleet `0x5c6ED819…`, removes `DiodeClient.Shell.Moonbeam`, and brings Oasis Sapphire + mux/transport fixes.
+    - **Add `nil`-shell guards for cached Moonbeam rows:** Both live SQLite DBs currently cache `4` `drive_repo` rows and `65` `member_repo` rows on `chain_id = 1284` (vs. `23`/`126` on L1, `1`/`13` on Base, `1`/`4` on Sapphire). On `d1827d4`, `DiodeClient.shell_for_chain_id(1284)` returns `nil`, so `DriveRepo.outdated?/1`, `MemberRepo.outdated?/1`, and `ShareServer` must guard against `shell == nil` and trigger a fresh lookup instead of crashing.
 8. **Plus Staking / Upgrade Contract (`UpgradeLedger` v102):** Deployed on Base (`0x8c02bBFC...`) and wired in `ddrive` (`Model.ProfileBoost`, 10 DIODE/month), currently unused (`0 DIODE`). **Product distinction:** `UpgradeLedger` is a **one-way payment ledger** (`Withdraw` is `onlyOwner`), *not* a user-withdrawable staking/lock contract. `YieldVault` (lock + 15% yield) exists only on Moonbeam.
 9. **ZTNA (`diode.io/ztna/` & `ztna.diode.io`):** `diode.io/ztna/` is superseded and still up. `ztna.diode.io` (CloudCannon) is live on Oasis Sapphire (`23294`), but `_config.yml` points `prod.api_base_url` to **`https://ztna-dev-api.diode.io`** with all feature flags `false`; both frontends still use old Oasis v1 BNS (`0xBC7a66a8...`) instead of v2 (`0x6cbf1035...`); and live Oasis `ZTNAPerimeterContract` is **v806** (v807 with Base DevFleet default is not yet deployed).
 10. **Other Website Features:**
@@ -234,7 +238,7 @@ Both external Base Foundation Safe upgrades are recorded in `../moonbeam_end_of_
 - **Base DevFleet staked:** `0x5c6ED819886b77017baAf81ef0E7abEAcb17bD1D` staked **`1,077.1299` DIODE** (`0x8fb99740988d21aa4cec695e0e1a27f95e63b6a5844bcb1aae2068f49f6ca651`).
 - **42 dormant fleets (`8,489.56` DIODE):** 0 in Console DB, 0 active in epoch `688`, all 33 unique accountants are EOAs (`Operator == Accountant`; `0xe8caea0a…33ad` is EIP-7702 delegated EOA) — credited directly to the 33 EOA accountants on Base.
 - **Remainder (`22.8701` DIODE = `0.228701` foundation + `22.641399` unclaimed relay rewards):** credited to Base Foundation Safe.
-- **Next:** Merge `ddrive#4348` (updates hardcoded Collab Fleet to `0x136f171cECfe637Db1B6492df6c79b9f09611577`) and ship OTA. *(Console cutover complete on `1.0.140`.)*
+- **Next:** Ship a `ddrive` OTA update with merged `ddrive#4348` (`0x136f171cECfe637Db1B6492df6c79b9f09611577`). *(Console cutover complete on `1.0.140`.)*
 
 ### Phase 2.8 — Node Stakes (`9,067.97972` DIODE) — **DONE (2026-12-26)**
 - Upgraded Base `DiodeNodeRegistry` (`0xBC7a66a80E760dD0D84f6e39Df6cfD937C6c94F6`) to **v105** (impl `0x6E1c9C5eeC605Db8498e97a4F1f3130aE16af24a`, tx `0x0c97a8bbd6fe4cfeb509beaa6fdb064d2f6cfad1bd370f9209fe1ac57903cdb3`).
