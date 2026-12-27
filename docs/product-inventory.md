@@ -18,7 +18,7 @@ flowchart TB
     end
 
     subgraph Infra["Relay, Gateway & Backend Layer"]
-        Seeds["diode_node (v2.4.18-5-gfdca26b on 6 seeds)<br/>eu1/eu2/us1/us2/as1/as2.prenet.diode.io"]
+        Seeds["diode_node (v2.4.18-27-gbdd15e2 on 6 seeds)<br/>eu1/eu2/us1/us2/as1/as2.prenet.diode.io"]
         LinkGW["diode.link Gateway (diode_client v1.18.12)<br/>45.79.224.174"]
         ShareGW["share.diode.link (diode_drive_gateway)<br/>154.12.242.89 + 154.53.54.101 / 66.94.117.144"]
         Updater["ddriveupdate.diode.link (update-server)<br/>Diode Web3 publish -> php-cgi"]
@@ -101,7 +101,7 @@ flowchart TB
 | **9** | **Other Website Features** | [diodechain/website](https://github.com/diodechain/website), [token-vesting-ui](https://github.com/diodechain/token-vesting-ui) | `/network/#/bridge`, `/network/#/vault`, `/vesting/`, `/prenet/`, `/status/`, `/multisig/` | GitHub Pages | `token-vesting-ui` @ `171cfe5` (2025-04-05); `website/prenet` updated 2026-08-02 | Bridge/Vault/Vesting: **Moonbeam (`1284`)** / L1 (`15`). Explorer (`/prenet/`): L1, Base, Oasis, MB, ICP. | **Bridge/Vault/Vesting lack Base; Status OK; Multisig legacy** |
 | **10a** | **`diode_client` & `diode.link` GW** | [diodechain/diode_client](https://github.com/diodechain/diode_client) | CLI downloads via GH Releases (`diode.io/download`)<br/>Gateway: `*.diode.link` | Gateway VPS `45.79.224.174` (`root@diode.link`, Ubuntu 18.04 glibc `2.27`)<br/>Exit nodes: `45.33.52.16`, `173.255.254.80` | **Published `v1.18.12`** (`fa39c30`, 2026-12-26, Latest; includes PR #323 fast macOS cross-compile & PR #324)<br/>**Live GW: `v1.18.12`** (Base DevFleet in DB) | **Base (`8453`)** default tickets, Base DevFleet, Base BNS, L1 (`15`), Oasis (`23294`); frozen Moonbeam (`1284`/`689`) cacheable | **Live & published (`v1.18.12`)** |
 | **10b** | **`diode_client_ex` SDK** | [diodechain/diode_client_ex](https://github.com/diodechain/diode_client_ex) | Hex / GitHub git dependency | Consumed by `ddrive`, `diode_node`, `diode_drive_gateway`, `console`, `update-server`, `monitor-bot` | `mix.exs` `1.4.12`; **tags stuck at `v1.3.3`**; `master` @ `d1827d4` (2026-12-22) | Base (`8453`), Diode L1 (`15`), Oasis (`23294`) | **Active (fragmented across 5 pinned commits)** |
-| **10c** | **`diode_node` (Relay Seeds)** | [diodechain/diode_node](https://github.com/diodechain/diode_node) | `eu1`/`eu2`/`us1`/`us2`/`as1`/`as2.prenet.diode.io` (`:41046`, `:8443`), Snap Store `diode-node` | 6 seed VPS (Linode + Contabo, `/opt/diode_node`) + `as3` + `staging.diode.io` | **Live on all 6 seeds: `v2.4.18-5-gfdca26b`** (PR `#44` + PR `#50` merged & rolled out, 2026-12-27) | **Base (`8453`)** settlement + `NodeRegistry`; L1 (`15`); Oasis (`23294`); Moonbeam frozen (0 RPC) | **Live on Base (`dio_traffic([8453])` 200 on 6/6; intermittent upstream `-32005` rate limit)** |
+| **10c** | **`diode_node` (Relay Seeds)** | [diodechain/diode_node](https://github.com/diodechain/diode_node) | `eu1`/`eu2`/`us1`/`us2`/`as1`/`as2.prenet.diode.io` (`:41046`, `:8443`), Snap Store `diode-node` | 6 seed VPS (Linode + Contabo, `/opt/diode_node`) + `as3` + `staging.diode.io` | **Live on all 6 seeds: `v2.4.18-27-gbdd15e2`** (PRs `#44`–`#52` merged & validated, 2026-12-27) | **Base (`8453`)** settlement + `NodeRegistry`; L1 (`15`); Oasis (`23294`); Moonbeam frozen (0 RPC) | **Live & healthy (`dio_traffic([8453])` 30/30 & `[1284]` 6/6 HTTP 200)** |
 
 > **Note:** Local directory `diode-exit-node` is untouched `mix new` boilerplate (0.1.0, no git repo). Exit-node/WireGuard NAT support now lives inside `diode_node` and `diode_client`.
 
@@ -111,12 +111,12 @@ flowchart TB
 
 | Role / Group | Hostname / Domain | IP / SSH Target | Provider / Hosting | Key Ports / Services |
 | --- | --- | --- | --- | --- |
-| **Seed Relay** | `eu1.prenet.diode.io` (`seed-beta.diode.io`) | `172.105.85.69` (`root@eu1.prenet.diode.io`) | Linode | `diode_node` `v2.4.18-5-gfdca26b` (`41046`, `8443`, `51055`, WireGuard) |
-| **Seed Relay** | `eu2.prenet.diode.io` | `root@eu2.prenet.diode.io` | Contabo | `diode_node` `v2.4.18-5-gfdca26b` (note: omitted from `update_all.sh` loop) |
-| **Seed Relay** | `us1.prenet.diode.io` | `root@us1.prenet.diode.io` | Linode | `diode_node` `v2.4.18-5-gfdca26b` |
-| **Seed Relay** | `us2.prenet.diode.io` | `root@us2.prenet.diode.io` | Contabo | `diode_node` `v2.4.18-5-gfdca26b` |
-| **Seed Relay** | `as1.prenet.diode.io` | `root@as1.prenet.diode.io` | Linode | `diode_node` `v2.4.18-5-gfdca26b` |
-| **Seed Relay** | `as2.prenet.diode.io` | `root@as2.prenet.diode.io` | Contabo | `diode_node` `v2.4.18-5-gfdca26b` |
+| **Seed Relay** | `eu1.prenet.diode.io` (`seed-beta.diode.io`) | `172.105.85.69` (`root@eu1.prenet.diode.io`) | Linode | `diode_node` `v2.4.18-27-gbdd15e2` (`41046`, `8443`, `51055`, WireGuard) |
+| **Seed Relay** | `eu2.prenet.diode.io` | `root@eu2.prenet.diode.io` | Contabo | `diode_node` `v2.4.18-27-gbdd15e2` (note: omitted from `update_all.sh` loop) |
+| **Seed Relay** | `us1.prenet.diode.io` | `root@us1.prenet.diode.io` | Linode | `diode_node` `v2.4.18-27-gbdd15e2` |
+| **Seed Relay** | `us2.prenet.diode.io` | `root@us2.prenet.diode.io` | Contabo | `diode_node` `v2.4.18-27-gbdd15e2` |
+| **Seed Relay** | `as1.prenet.diode.io` | `root@as1.prenet.diode.io` | Linode | `diode_node` `v2.4.18-27-gbdd15e2` |
+| **Seed Relay** | `as2.prenet.diode.io` | `root@as2.prenet.diode.io` | Contabo | `diode_node` `v2.4.18-27-gbdd15e2` |
 | **Seed Relay (extra)** | `as3.prenet.diode.io` | `root@as3.prenet.diode.io` | Unknown | Listed in `devops/servers.py` & `fabfile.exs`; not in `monitor-bot` |
 | **Staging Relay** | `staging.diode.io` | `root@staging.diode.io` | Unknown | Diode Staging node (chain ID 13) |
 | **Public Gateway** | `diode.link`, `*.diode.link`, `diodenetwork.io`, `ddriveupdate.diode.link` | `45.79.224.174` (`root@diode.link`) | Linode | `diode_client gateway` (TLS reverse proxy + ACME) |
@@ -181,7 +181,7 @@ flowchart TB
     - **Status** (`diode.io/status/`): Working against `monitor.testnet.diode.io`.
     - **Multisig** (`diode.io/multisig/`): Legacy Gnosis MultiSig UI; superseded by Safe.global on Base.
 11. **`diode_client`, `diode_client_ex` & `diode_node`:**
-    - `diode_node` is **live on all 6 seed nodes as `v2.4.18-5-gfdca26b`** (PR `#44` merged `00b561c` + PR `#50` merged `fdca26b`, both CI + Bugbot green, rolled out 2026-12-27 with `--exclude=releases/COOKIE`). PR `#50` fixed the leading-zero hex `QUANTITY` bug (`-32602 invalid params` on strict Base RPCs) in `RemoteChain.RPC` and `Network.Rpc` (`dio_traffic`); post-deploy Base logs show **0** leading-zero short hex params across all 6 seeds, and all **6/6 seeds** (`eu1`, `eu2`, `us1`, `us2`, `as1`, `as2`) returned HTTP `200` on `dio_traffic([8453])` (`chain_id=8453`, `epoch=693`, `fleets=8`). Remaining operational note: `us1`/`us2`/`as2` still hit intermittent HTTP `500`s from upstream free public Base RPC `-32005 rate limit exceeded` during uncached `eth_getBlockByNumber`/`eth_call` lookups. Also add `eu2` to `deployment/update_all.sh`.
+    - `diode_node` is **live on all 6 seed nodes as `v2.4.18-27-gbdd15e2`** (PRs `#44`–`#52` merged & validated one-by-one 2026-12-27 with `--exclude=releases/COOKIE`): `#45` (`ChainList` nil fix), `#46` (`TicketStore`/`BinaryLRU` memory + `LocalLock`), `#47` (Base RPC resilience/rotation/caching), `#48` (log noise reduction), `#49` (frozen-chain `dio_traffic`/`resolve_block`/WS pong), `#50` (canonical JSON-RPC `QUANTITY` encoding), `#51` (supervised `:chains_epoch_block_cache`, drop `blockreq.com`, retry recent-only/archive restrictions), and `#52` (in-flight read-only RPC failover on WS `:DOWN`). Validated live on all 6/6 seeds: **30/30** `dio_traffic([8453])` HTTP `200` (`eu1`/`eu2` `~235–450ms` warm), **6/6** `dio_traffic([1284])` HTTP `200`, **0** leading-zero short hex params, **8/1,929** (`0.4%`) Base RPC error rate, `:cached_693=65328122` under live supervised owner PID, `blockreq.com` absent, and `us1` RSS dropped `1.24 GB → 500 MB`. Also add `eu2` to `deployment/update_all.sh`.
     - `diode_client` **`v1.18.12`** (`fa39c30`, 2026-12-26) is **published as Latest** on GitHub Releases (8/8 assets, built in ~17 min via PR `#323` macOS Intel cross-compile on `macos-15`) and **live on `diode.link`** with persisted Base DevFleet `0x5c6e…bd1d` (PR `#324` validates frozen Moonbeam `1284`/`689` tickets against Moonbeam's final head and logs effective `TicketFleetAddr()`; verified **0** outdated-ticket warnings across live traffic).
     - `diode_client_ex` tags stopped at `v1.3.3` while `mix.exs` is `1.4.12` and downstream repos pin 5 different git commits.
 
