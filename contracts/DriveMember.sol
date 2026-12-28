@@ -201,11 +201,8 @@ contract DriveMember is Group {
     }
 
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
-        uint256 chainId;
-        assembly {
-            chainId := chainid()
-        }
-
+        // Use compile-time ChainId.THIS instead of chainid() (Istanbul 0x46)
+        // so DriveMember compiles and runs on Diode L1 (Constantinople).
         return keccak256(
             abi.encode(
                 // keccak256('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)')
@@ -213,7 +210,7 @@ contract DriveMember is Group {
                 keccak256("DriveMember"),
                 // Unchanged from v116 to keep compatibility through proxy upgrades.
                 keccak256("116"),
-                chainId,
+                ChainId.THIS,
                 address(this)
             )
         );

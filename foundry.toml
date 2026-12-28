@@ -5,8 +5,38 @@ optimizer = true
 optimizer_runs = 200
 remappings = ["cross=lib/diode"]
 
+# Diode L1 is Constantinople (no CHAINID 0x46, SELFBALANCE 0x47, BASEFEE 0x48, PUSH0 0x5f, etc.).
+# Excludes non-Diode-L1 0.8.x contracts/tests that intentionally read block.chainid.
+[profile.diode]
+evm_version = "constantinople"
+remappings = ["cross=lib/diode"]
+skip = [
+    "contracts/Bridge.sol",
+    "contracts/DiodeRegistryLight.sol",
+    "contracts/DiodeRegistryLight_v111_ref.sol",
+    "contracts/ZTNA*.sol",
+    "contracts/sapphire/auth/SiweAuth.sol",
+    "test/Bridge*.sol",
+    "test/DiodeRegistryLight*.sol",
+    "test/ZTNA*.sol",
+]
+# Vendored forge-std uses chainid() in StdCheats/MockERC20; allow istanbul only for test/forge-std/**.
+# Every contract under contracts/ still compiles strictly with evm_version = "constantinople".
+additional_compiler_profiles = [
+    { name = "forge_std", evm_version = "istanbul" },
+]
+compilation_restrictions = [
+    { paths = "test/forge-std/**", evm_version = "istanbul" },
+]
+
+# Base mainnet (Prague EVM, ChainId.THIS = 8453).
+[profile.base]
+evm_version = "prague"
+remappings = ["cross=lib/base"]
+
 # Oasis ChainId.THIS so onlyReader is enforced (inherits optimizer settings from default).
 [profile.oasis]
+evm_version = "paris"
 remappings = ["cross=lib/oasis"]
 
 [profile.lint]
