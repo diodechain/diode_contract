@@ -30,6 +30,7 @@ def write_artifact(
     *,
     evm_version: str = "constantinople",
     remappings: list[str] | None = None,
+    solc_version: str = "0.7.6+commit.7338295f",
 ) -> str:
     if remappings is None:
         remappings = ["cross/=lib/diode/"]
@@ -38,7 +39,7 @@ def write_artifact(
         "bytecode": {"object": "0x" + creation.hex()},
         "deployedBytecode": {"object": "0x" + runtime.hex()},
         "metadata": {
-            "compiler": {"version": "0.7.6+commit.7338295f"},
+            "compiler": {"version": solc_version},
             "settings": {
                 "evmVersion": evm_version,
                 "remappings": remappings,
@@ -155,6 +156,131 @@ class AuditBytecodeTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertTrue(any("MISMATCH(expected=cross/=lib/oasis/" in line for line in lines), "\n".join(lines))
         self.assertNotEqual(res.returncode, 0)
+
+    def test_competing_and_context_scoped_cross_remappings_fail(self):
+        cbor = make_solc_cbor(b"\x11" * 32)
+        blob = b"\x60\x00\x80\xfd\xfe" + cbor
+        bad_cases = [
+            ["cross/=lib/oasis/", "cross/=lib/oasis/"],
+            ["cross/ChainId.sol=lib/diode/ChainId.sol", "cross/=lib/oasis/"],
+            ["contracts/:cross/=lib/diode/", "cross/=lib/oasis/"],
+            ["contracts/:cross/=lib/oasis/"],
+        ]
+        for rems in bad_cases:
+            with self.subTest(remappings=rems):
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    path = write_artifact(tmp_dir, blob, blob, evm_version="istanbul", remappings=rems)
+                    ok, lines = ab.audit_artifact(
+                        "CrossBad",
+                        path,
+                        check_opcodes=False,
+                        expected_evm="paris",
+                        expected_remapping="cross/=lib/oasis/",
+                    )
+                self.assertFalse(ok, "\n".join(lines))
+                self.assertTrue(any("MISMATCH(expected=cross/=lib/oasis/" in line for line in lines), "\n".join(lines))
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(
+                tmp_dir,
+                blob,
+                blob,
+                evm_version="istanbul",
+                remappings=["other/=lib/cross/", "cross/=lib/oasis/"],
+            )
+            ok, lines = ab.audit_artifact(
+                "CrossGood",
+                path,
+                check_opcodes=False,
+                expected_evm="paris",
+                expected_remapping="cross/=lib/oasis/",
+            )
+        self.assertTrue(ok, "\n".join(lines))
+
+    def test_evm_version_resolved_from_solc_version(self):
+        cbor_076 = make_solc_cbor(b"\x11" * 32, b"\x00\x07\x06")
+        cbor_0835 = make_solc_cbor(b"\x11" * 32, b"\x00\x08\x23")
+        blob_076 = b"\x60\x00\x80\xfd\xfe" + cbor_076
+        blob_0835 = b"\x60\x00\x80\xfd\xfe" + cbor_0835
+        cases = [
+            ("oasis", "0.8.35+commit.47b9dedd", "paris", blob_0835, True),
+            ("oasis", "0.8.35+commit.47b9dedd", "istanbul", blob_0835, False),
+            ("oasis", "0.7.6+commit.7338295f", "istanbul", blob_076, True),
+            ("oasis", "0.7.6+commit.7338295f", "paris", blob_076, False),
+            ("base", "0.8.35+commit.47b9dedd", "prague", blob_0835, True),
+            ("base", "0.7.6+commit.7338295f", "istanbul", blob_076, True),
+            ("moonbeam", "0.8.35+commit.47b9dedd", "cancun", blob_0835, True),
+            ("diode", "0.8.35+commit.47b9dedd", "constantinople", blob_0835, True),
+            ("diode", "0.7.6+commit.7338295f", "constantinople", blob_076, True),
+        ]
+        for profile, solc_ver, evm_ver, blob, expected_ok in cases:
+            with self.subTest(profile=profile, solc=solc_ver, evm=evm_ver):
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    path = write_artifact(
+                        tmp_dir,
+                        blob,
+                        blob,
+                        evm_version=evm_ver,
+                        remappings=[f"cross/=lib/{profile}/"],
+                        solc_version=solc_ver,
+                    )
+                    res = subprocess.run(
+                        [sys.executable, os.path.join(SCRIPT_DIR, "audit_bytecode.py"), "--artifact", path, "--profile", profile],
+                        capture_output=True,
+                        text=True,
+                    )
+                if expected_ok:
+                    self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                else:
+                    self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_creation_tail_requires_invalid_and_codecopy_reference(self):
+        cbor = make_solc_cbor(b"\x11" * 32)
+        evil_tail = b"\x46\x5f"  # printable ASCII "F_" encoding CHAINID PUSH0
+
+        # No INVALID terminator and no CODECOPY reference.
+        no_boundary = b"\x60\x00" + cbor + evil_tail
+        self.assertEqual(ab._strip_creation_tail(no_boundary), (no_boundary, 0))
+        findings, _ = ab.scan_bytecode(no_boundary, is_creation=True)
+        self.assertEqual({op for _, op, _ in findings}, {0x46, 0x5F})
+
+        # INVALID terminator present, but no PUSH..CODECOPY reference to tail.
+        no_codecopy = b"\x60\x00\xfe" + cbor + evil_tail
+        self.assertEqual(ab._strip_creation_tail(no_codecopy), (no_codecopy, 0))
+        findings, _ = ab.scan_bytecode(no_codecopy, is_creation=True)
+        self.assertEqual({op for _, op, _ in findings}, {0x46, 0x5F})
+
+        # Real solc-style PUSH2 <tail_off> PUSH1 <len> SWAP2 CODECOPY + INVALID + CBOR + ASCII tail.
+        tail = b"FailedInit_"  # contains 0x46 ('F') and 0x5f ('_')
+        prefix_len = 8  # 61 <hi> <lo> 60 <len> 91 39 fe
+        tail_off = prefix_len + len(cbor)
+        with_ref = (
+            b"\x61"
+            + tail_off.to_bytes(2, "big")
+            + b"\x60"
+            + bytes([len(tail)])
+            + b"\x91\x39\xfe"
+            + cbor
+            + tail
+        )
+        self.assertEqual(ab._strip_creation_tail(with_ref), (with_ref[:-len(tail)], len(tail)))
+        findings, stripped = ab.scan_bytecode(with_ref, is_creation=True)
+        self.assertEqual(findings, [])
+        self.assertEqual(stripped, len(tail) + len(cbor))
+
+        # PUSH..CODECOPY reference present, but missing INVALID terminator before CBOR.
+        no_invalid = (
+            b"\x61"
+            + tail_off.to_bytes(2, "big")
+            + b"\x60"
+            + bytes([len(tail)])
+            + b"\x91\x39\x00"
+            + cbor
+            + tail
+        )
+        self.assertEqual(ab._strip_creation_tail(no_invalid), (no_invalid, 0))
+        findings, _ = ab.scan_bytecode(no_invalid, is_creation=True)
+        self.assertTrue(any(op in (0x46, 0x5F) for _, op, _ in findings))
 
     def test_zero_runtime_size_fails(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

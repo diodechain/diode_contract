@@ -20,10 +20,26 @@ SOLC_CBOR_TRAILER = b"\x64solc\x43"
 
 EXPECTED_EVM = {
     "diode": "constantinople",
-    "base": "istanbul",
-    "oasis": "istanbul",
-    "moonbeam": "istanbul",
+    "base": "prague",
+    "oasis": "paris",
+    "moonbeam": "cancun",
 }
+
+EVM_ORDER = (
+    "homestead",
+    "tangerineWhistle",
+    "spuriousDragon",
+    "byzantium",
+    "constantinople",
+    "petersburg",
+    "istanbul",
+    "berlin",
+    "london",
+    "paris",
+    "shanghai",
+    "cancun",
+    "prague",
+)
 
 POST_CONSTANTINOPLE_OPCODES = {
     0x46: "CHAINID (Istanbul)",
@@ -195,15 +211,103 @@ def find_solc_cbor_ranges(code: bytes) -> list[tuple[int, int]]:
     return ranges
 
 
+def _parse_solc_major_minor(solc_version: str) -> tuple[int, int] | None:
+    parts = solc_version.split("+", 1)[0].split(".")
+    if len(parts) < 2:
+        return None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None
+
+
+def resolve_expected_evm(profile_evm: str | None, solc_version: str) -> str | None:
+    """Resolve effective expected evmVersion for the artifact's compiler version.
+
+    solc < 0.8.0 caps evmVersion at 'istanbul' (cannot emit berlin/london/paris/cancun/prague).
+    solc >= 0.8.0 must match the profile's target evmVersion from foundry.toml.
+    """
+    if not profile_evm:
+        return None
+    parsed = _parse_solc_major_minor(solc_version)
+    if parsed is not None and parsed < (0, 8):
+        if profile_evm in EVM_ORDER and EVM_ORDER.index(profile_evm) > EVM_ORDER.index("istanbul"):
+            return "istanbul"
+    return profile_evm
+
+
+def _is_cross_remapping(remapping: str) -> bool:
+    lhs = remapping.split("=", 1)[0]
+    return lhs.startswith("cross") or ":cross" in lhs
+
+
+def _has_invalid_and_codecopy_tail_ref(
+    code: bytes,
+    cbor_ranges: list[tuple[int, int]],
+    last_start: int,
+    last_end: int,
+) -> bool:
+    """Verify creation tail is backed by an INVALID terminator and a PUSH..CODECOPY data reference."""
+    has_invalid = False
+    has_codecopy_ref = False
+    tail_end = len(code)
+    pc = 0
+    range_idx = 0
+    # Track remaining instructions after a PUSH pointing into [last_end, tail_end).
+    codecopy_countdown = 0
+
+    while pc < last_start:
+        while range_idx < len(cbor_ranges) and cbor_ranges[range_idx][1] <= pc:
+            range_idx += 1
+        if range_idx < len(cbor_ranges) and cbor_ranges[range_idx][0] <= pc < cbor_ranges[range_idx][1]:
+            pc = cbor_ranges[range_idx][1]
+            codecopy_countdown = 0
+            continue
+
+        op = code[pc]
+        if op == 0xFE:
+            has_invalid = True
+        if codecopy_countdown > 0:
+            if op == 0x39:  # CODECOPY
+                has_codecopy_ref = True
+                codecopy_countdown = 0
+            else:
+                codecopy_countdown -= 1
+
+        if 0x60 <= op <= 0x7F:
+            push_len = op - 0x5F
+            if pc + 1 + push_len <= last_start:
+                val = int.from_bytes(code[pc + 1 : pc + 1 + push_len], "big")
+                if last_end <= val < tail_end:
+                    codecopy_countdown = 4
+            pc += 1 + push_len
+        else:
+            pc += 1
+
+        if has_invalid and has_codecopy_ref:
+            return True
+
+    return False
+
+
 def _strip_creation_tail(code: bytes) -> tuple[bytes, int]:
-    """Strip printable-ASCII revert-string constants appended after creation CBOR metadata by solc 0.7.x."""
+    """Strip printable-ASCII initcode data-section strings appended after creation CBOR metadata.
+
+    Both solc 0.7.x and 0.8.x place initcode string literals (e.g. Initializable's
+    'Contract instance has already been initialized') after the last CBOR metadata block
+    and copy them via PUSH..CODECOPY. Require an INVALID (0xfe) terminator before the
+    last CBOR block and an instruction-aligned PUSH..CODECOPY reference into the tail so
+    arbitrary trailing printable opcodes (such as 0x46 0x5f) are never silently stripped.
+    """
     cbor_ranges = find_solc_cbor_ranges(code)
     if not cbor_ranges:
         return code, 0
-    _, last_end = cbor_ranges[-1]
+    last_start, last_end = cbor_ranges[-1]
     if last_end < len(code):
         tail = code[last_end:]
-        if all(0x20 <= b <= 0x7E for b in tail):
+        if all(0x20 <= b <= 0x7E for b in tail) and _has_invalid_and_codecopy_tail_ref(
+            code, cbor_ranges[:-1], last_start, last_end
+        ):
             return code[:last_end], len(tail)
     return code, 0
 
@@ -345,16 +449,17 @@ def audit_artifact(
     else:
         size_status = "OK"
 
-    if expected_evm and evm_version != expected_evm:
+    effective_expected_evm = resolve_expected_evm(expected_evm, solc_version)
+    if effective_expected_evm and evm_version != effective_expected_evm:
         ok = False
-        evm_status = f"MISMATCH(expected={expected_evm})"
+        evm_status = f"MISMATCH(expected={effective_expected_evm})"
     else:
         evm_status = "OK"
 
-    cross_remaps = [r for r in remappings if r.startswith("cross")]
+    cross_remaps = [r for r in remappings if _is_cross_remapping(r)]
     remap_info = ""
     if expected_remapping:
-        if expected_remapping not in remappings:
+        if cross_remaps != [expected_remapping]:
             ok = False
             remap_status = f"MISMATCH(expected={expected_remapping},actual={cross_remaps})"
         else:
@@ -397,7 +502,7 @@ def load_blob(path: str, key: str) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--profile", choices=["diode", "base", "oasis", "all"], default=None)
+    parser.add_argument("--profile", choices=["diode", "base", "oasis", "moonbeam", "all"], default=None)
     parser.add_argument("--artifact", help="Audit a single Foundry artifact JSON without building")
     parser.add_argument("--check-opcodes", action="store_true", help="Check opcodes even for non-diode artifacts")
     parser.add_argument("--no-build", action="store_true", help="Audit existing out/ artifacts without invoking forge build")

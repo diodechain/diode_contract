@@ -23,6 +23,14 @@
 
 set -eo pipefail
 set -x
+for arg in "$@"; do
+  case "$arg" in
+    -R|-R*|--remappings|--remappings=*|--remappings-env|--remappings-env=*|--evm-version|--evm-version=*|--config-path|--config-path=*)
+      echo "ABORT: forbidden override flag $arg" >&2
+      exit 1
+      ;;
+  esac
+done
 # export RPC=https://moonbeam.unitedbloc.com:3000
 export RPC=https://moonbeam.api.onfinality.io/rpc?apikey=7bf1dbfe-3539-4c1d-a3ba-5ad33a4b089a
 # NOTE: Moonbeam is EOL (see docs/product-inventory.md §7); profile kept to prevent silent Diode ChainId fallback.
@@ -34,8 +42,9 @@ rems = cfg.get("remappings", [])
 evm = cfg.get("evm_version")
 expected_rem = "cross/=lib/moonbeam/"
 expected_evm = "cancun"
-if expected_rem not in rems:
-    sys.exit(f"ABORT: expected remapping {expected_rem!r}, got {rems!r}")
+cross_rems = [r for r in rems if r.startswith("cross") or ":cross" in r.split("=", 1)[0]]
+if cross_rems != [expected_rem]:
+    sys.exit(f"ABORT: expected exact single remapping {expected_rem!r}, got cross_remaps={cross_rems!r} (all={rems!r})")
 if evm != expected_evm:
     sys.exit(f"ABORT: expected evm_version {expected_evm!r}, got {evm!r}")
 '
