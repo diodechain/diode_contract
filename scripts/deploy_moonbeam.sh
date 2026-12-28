@@ -21,9 +21,32 @@
 
 # ./scripts/deploy_moonbeam.sh contracts/MultiSigWallet.sol:MultiSigWallet --constructor-args ["0xeaa6Ae2143Df7310f6e5F3b26dAFACC19A5163Fd","0xa6A357a1DED8ECEf56091DB77b4563914BE7b101","0x5D8B285e90B0F074609cDf42025BdA145D8A45Ff","0x41F6204E92AE9cA4079E68f3733a5152446A316f"] 3
 
+set -eo pipefail
 set -x
+for arg in "$@"; do
+  case "$arg" in
+    -R|-R*|--remappings|--remappings=*|--remappings-env|--remappings-env=*|--evm-version|--evm-version=*|--config-path|--config-path=*)
+      echo "ABORT: forbidden override flag $arg" >&2
+      exit 1
+      ;;
+  esac
+done
 # export RPC=https://moonbeam.unitedbloc.com:3000
 export RPC=https://moonbeam.api.onfinality.io/rpc?apikey=7bf1dbfe-3539-4c1d-a3ba-5ad33a4b089a
-export FOUNDRY_REMAPPINGS_DEV=cross=`pwd`/lib/moonbeam
+# NOTE: Moonbeam is EOL (see docs/product-inventory.md §7); profile kept to prevent silent Diode ChainId fallback.
+export FOUNDRY_PROFILE=moonbeam
+forge config --json | python3 -c '
+import json, sys
+cfg = json.load(sys.stdin)
+rems = cfg.get("remappings", [])
+evm = cfg.get("evm_version")
+expected_rem = "cross/=lib/moonbeam/"
+expected_evm = "cancun"
+cross_rems = [r for r in rems if r.startswith("cross") or ":cross" in r.split("=", 1)[0]]
+if cross_rems != [expected_rem]:
+    sys.exit(f"ABORT: expected exact single remapping {expected_rem!r}, got cross_remaps={cross_rems!r} (all={rems!r})")
+if evm != expected_evm:
+    sys.exit(f"ABORT: expected evm_version {expected_evm!r}, got {evm!r}")
+'
 # Cancun supported since RT3000 July 2024 https://forum.moonbeam.network/t/runtime-rt3000-schedule/1752/2
 forge create --broadcast --evm-version cancun --optimize --optimizer-runs 200 --rpc-url $RPC --private-key $(cat diode_glmr.key) --verify --verifier=etherscan -e $(cat etherscan_api.key) $*

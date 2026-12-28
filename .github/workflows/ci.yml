@@ -17,5 +17,15 @@ jobs:
       uses: foundry-rs/foundry-toolchain@v1
     - name: Run lint
       run: make lint
-    - name: Run tests
+    - name: Run audit unit tests
+      run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+    - name: Run tests (default profile)
       run: make test
+    - name: Run tests (diode profile, petersburg EVM)
+      run: FOUNDRY_PROFILE=diode forge test --evm-version petersburg --summary
+    - name: Run tests (base profile)
+      run: FOUNDRY_PROFILE=base forge test --summary
+    - name: Run tests (oasis profile)
+      run: FOUNDRY_PROFILE=oasis forge test --summary
+    - name: Audit bytecode across profiles
+      run: python3 scripts/audit_bytecode.py --profile all
