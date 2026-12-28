@@ -46,6 +46,25 @@ contract DriveForkUpgradeTest is Test {
         );
     }
 
+    function _selectFork(string memory rpcEnv, string memory defaultRpc, string memory blockEnv) internal {
+        string memory rpc = vm.envOr(rpcEnv, defaultRpc);
+        uint256 forkBlock = vm.envOr(blockEnv, uint256(0));
+        if (forkBlock > 0) {
+            vm.createSelectFork(rpc, forkBlock);
+        } else {
+            vm.createSelectFork(rpc);
+        }
+    }
+
+    function _assertAddressArrayEqual(address[] memory actual, address[] memory expected, string memory label)
+        internal
+    {
+        Assert.equal(actual.length, expected.length, label);
+        for (uint256 i = 0; i < expected.length; i++) {
+            Assert.equal(actual[i], expected[i], label);
+        }
+    }
+
     function testForkUpgradeDiodePe1V112ToV125() public {
         if (!_enabled()) return;
         if (ChainId.THIS != ChainId.DIODE) {
@@ -53,8 +72,7 @@ contract DriveForkUpgradeTest is Test {
             return;
         }
 
-        string memory rpc = vm.envOr("DIODE_RPC_URL", string("https://eu2.prenet.diode.io:8443"));
-        vm.createSelectFork(rpc);
+        _selectFork("DIODE_RPC_URL", "https://eu2.prenet.diode.io:8443", "DIODE_FORK_BLOCK");
 
         DriveMember dm = DriveMember(DIODE_PE1_IDENTITY);
         Assert.equal(dm.Version(), int256(112), "live PE1 starts at v112");
@@ -113,8 +131,7 @@ contract DriveForkUpgradeTest is Test {
             return;
         }
 
-        string memory rpc = vm.envOr("DIODE_RPC_URL", string("https://eu2.prenet.diode.io:8443"));
-        vm.createSelectFork(rpc);
+        _selectFork("DIODE_RPC_URL", "https://eu2.prenet.diode.io:8443", "DIODE_FORK_BLOCK");
 
         Drive drive = Drive(DIODE_MYA_DRIVE);
         Assert.equal(drive.Version(), int256(159), "live MYA starts at v159");
@@ -137,12 +154,9 @@ contract DriveForkUpgradeTest is Test {
         Assert.equal(drive.owner(), ownerBefore, "owner preserved");
         Assert.equal(drive.Name(), nameBefore, "name preserved");
         Assert.equal(drive.MemberCount(), memberCountBefore, "memberCount preserved");
-        Assert.equal(drive.Chats().length, chatsBefore.length, "chats length preserved");
-        for (uint256 i = 0; i < chatsBefore.length; i++) {
-            Assert.equal(drive.Chats()[i], chatsBefore[i], "chat address preserved");
-        }
-        Assert.equal(drive.JoinCodes().length, joinCodesBefore.length, "joinCodes preserved");
-        Assert.equal(drive.Whitelist().length, wlBefore.length, "whitelist preserved");
+        _assertAddressArrayEqual(drive.Chats(), chatsBefore, "chats preserved");
+        _assertAddressArrayEqual(drive.JoinCodes(), joinCodesBefore, "joinCodes preserved");
+        _assertAddressArrayEqual(drive.Whitelist(), wlBefore, "whitelist preserved");
         Assert.equal(drive.ZoneAvailabilityCanister(), canisterBefore, "canister preserved");
         Assert.equal(drive.IsSubZone(), subZoneBefore, "isSubZone preserved");
         Assert.equal(drive.ChatPolicy(), policyBefore, "chatPolicy preserved");
@@ -161,13 +175,7 @@ contract DriveForkUpgradeTest is Test {
             return;
         }
 
-        string memory rpc = vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org"));
-        uint256 forkBlock = vm.envOr("BASE_FORK_BLOCK", uint256(0));
-        if (forkBlock > 0) {
-            vm.createSelectFork(rpc, forkBlock);
-        } else {
-            vm.createSelectFork(rpc);
-        }
+        _selectFork("BASE_RPC_URL", "https://mainnet.base.org", "BASE_FORK_BLOCK");
 
         DriveMember dm = DriveMember(BASE_PE1_IDENTITY);
         Assert.equal(dm.Version(), int256(123), "live Base PE1 starts at v123");
@@ -187,9 +195,9 @@ contract DriveForkUpgradeTest is Test {
         Assert.equal(dm.DOMAIN_SEPARATOR(), domainBefore, "DOMAIN_SEPARATOR identical on Base");
         Assert.equal(dm.DOMAIN_SEPARATOR(), _expectedDomainSeparator(BASE_PE1_IDENTITY, 8453), "chainId=8453 domain");
         Assert.equal(dm.Nonce(ownerBefore), nonceBefore, "nonce preserved");
-        Assert.equal(dm.Members().length, membersBefore.length, "members preserved");
-        Assert.equal(dm.Drives().length, drivesBefore.length, "drives preserved");
-        Assert.equal(dm.Whitelist().length, wlBefore.length, "whitelist preserved");
+        _assertAddressArrayEqual(dm.Members(), membersBefore, "members preserved");
+        _assertAddressArrayEqual(dm.Drives(), drivesBefore, "drives preserved");
+        _assertAddressArrayEqual(dm.Whitelist(), wlBefore, "whitelist preserved");
 
         uint256 tStart = block.timestamp;
         dm.EnsureMembershipHistory();
@@ -206,8 +214,7 @@ contract DriveForkUpgradeTest is Test {
 
         // Oasis Sapphire encrypts contract storage, so only non-confidential slots/metadata
         // (Version, DOMAIN_SEPARATOR, Type) are observable via standard eth_getStorageAt fork.
-        string memory rpc = vm.envOr("OASIS_RPC_URL", string("https://sapphire.oasis.io"));
-        vm.createSelectFork(rpc);
+        _selectFork("OASIS_RPC_URL", "https://sapphire.oasis.io", "OASIS_FORK_BLOCK");
 
         DriveMember dm = DriveMember(OASIS_PE1_IDENTITY);
         Assert.equal(dm.Version(), int256(122), "live Oasis PE1 starts at v122");

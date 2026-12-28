@@ -21,7 +21,10 @@ skip = [
     "test/ZTNA*.sol",
 ]
 # Vendored forge-std uses chainid() in StdCheats/MockERC20; allow istanbul only for test/forge-std/**.
-# Every contract under contracts/ still compiles strictly with evm_version = "constantinople".
+# Every primary artifact under out/<Contract>.sol/<Contract>.json compiles strictly with
+# evm_version = "constantinople". Foundry also emits secondary *.forge_std.json artifacts compiled
+# with evm_version = "istanbul" when test/forge-std/** tests import those contracts — never deploy
+# *.forge_std.json artifacts.
 additional_compiler_profiles = [
     { name = "forge_std", evm_version = "istanbul" },
 ]
@@ -38,6 +41,11 @@ remappings = ["cross=lib/base"]
 [profile.oasis]
 evm_version = "paris"
 remappings = ["cross=lib/oasis"]
+
+# Moonbeam (legacy/EOL reference profile for scripts/deploy_moonbeam.sh; Cancun since RT3000).
+[profile.moonbeam]
+evm_version = "cancun"
+remappings = ["cross=lib/moonbeam"]
 
 [profile.lint]
 # Note: To exclude test/forge-std/**, run: forge lint contracts test/*.sol

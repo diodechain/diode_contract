@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/audit_bytecode.py."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+if SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, SCRIPT_DIR)
+
+import audit_bytecode as ab  # noqa: E402
+
+
+def make_solc_cbor(ipfs_hash: bytes, solc_version: bytes = b"\x00\x07\x06") -> bytes:
+    assert len(ipfs_hash) == 32
+    assert len(solc_version) == 3
+    payload = b"\xa2\x64ipfs\x58\x22\x12\x20" + ipfs_hash + b"\x64solc\x43" + solc_version
+    return payload + len(payload).to_bytes(2, "big")
+
+
+def write_artifact(
+    tmp_dir: str,
+    creation: bytes,
+    runtime: bytes,
+    *,
+    evm_version: str = "constantinople",
+    remappings: list[str] | None = None,
+) -> str:
+    if remappings is None:
+        remappings = ["cross/=lib/diode/"]
+    path = os.path.join(tmp_dir, "TestContract.json")
+    artifact = {
+        "bytecode": {"object": "0x" + creation.hex()},
+        "deployedBytecode": {"object": "0x" + runtime.hex()},
+        "metadata": {
+            "compiler": {"version": "0.7.6+commit.7338295f"},
+            "settings": {
+                "evmVersion": evm_version,
+                "remappings": remappings,
+            },
+        },
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(artifact, f)
+    return path
+
+
+class AuditBytecodeTests(unittest.TestCase):
+    def test_non_metadata_cbor_like_byte_does_not_hide_chainid(self):
+        code = bytes.fromhex("6000a1460002")
+        stripped_body, stripped_len = ab.strip_cbor_metadata(code)
+        self.assertEqual(stripped_body, code)
+        self.assertEqual(stripped_len, 0)
+
+        findings, total_stripped = ab.scan_bytecode(code)
+        self.assertEqual(total_stripped, 0)
+        self.assertEqual(findings, [(3, 0x46, "CHAINID (Istanbul)")])
+
+    def test_forged_cbor_with_wrong_length_is_not_stripped(self):
+        ipfs_hash = b"\x46" * 32
+        payload = b"\xa2\x64ipfs\x58\x22\x12\x20" + ipfs_hash + b"\x64solc\x43\x00\x07\x06"
+        bad_cbor = payload + (len(payload) + 1).to_bytes(2, "big")
+        code = b"\x60\x00" + bad_cbor
+        self.assertEqual(ab.strip_cbor_metadata(code), (code, 0))
+        findings, _ = ab.scan_bytecode(code)
+        self.assertTrue(any(op == 0x46 for _, op, _ in findings))
+
+    def test_forged_cbor_missing_solc_key_is_not_stripped(self):
+        payload = b"\xa1\x64ipfs\x58\x22\x12\x20" + (b"\x46" * 32)
+        bad_cbor = payload + len(payload).to_bytes(2, "big")
+        code = b"\x60\x00" + bad_cbor
+        self.assertEqual(ab.strip_cbor_metadata(code), (code, 0))
+        findings, _ = ab.scan_bytecode(code)
+        self.assertTrue(any(op == 0x46 for _, op, _ in findings))
+
+    def test_real_cbor_metadata_with_forbidden_bytes_passes_for_creation_and_runtime(self):
+        dirty_hash = bytes([0x46, 0x47, 0x48, 0x5C, 0x5D, 0x5E, 0x5F]) + b"\xaa" * 25
+        cbor = make_solc_cbor(dirty_hash)
+        runtime = b"\x60\x00\x80\xfd\xfe" + cbor
+        creation = b"\x60\x00\x80\xfd\xfe" + cbor + b"Contract instance has already been initialized"
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(tmp_dir, creation, runtime)
+            ok, lines = ab.audit_artifact(
+                "Synthetic",
+                path,
+                check_opcodes=True,
+                expected_evm="constantinople",
+                expected_remapping="cross/=lib/diode/",
+            )
+        self.assertTrue(ok, "\n".join(lines))
+
+    def test_nested_child_cbor_in_creation_passes_without_embedded_blobs(self):
+        child_hash = bytes([0x5E, 0x5F, 0x46]) + b"\x11" * 29
+        parent_hash = bytes([0x46, 0x5C]) + b"\x22" * 30
+        child_creation = b"\x60\x00\x80\xfd\xfe" + make_solc_cbor(child_hash) + b"Contract instance has already been initialized"
+        runtime = b"\x60\x00\x80\xfd\xfe" + make_solc_cbor(parent_hash)
+        creation = b"\x60\x01\x50" + runtime + child_creation + b"Contract instance has already been initialized"
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(tmp_dir, creation, runtime)
+            ok, lines = ab.audit_artifact(
+                "DriveLike",
+                path,
+                check_opcodes=True,
+                expected_evm="constantinople",
+                expected_remapping="cross/=lib/diode/",
+            )
+        self.assertTrue(ok, "\n".join(lines))
+
+    def test_chainid_before_real_cbor_still_fails(self):
+        cbor = make_solc_cbor(b"\x11" * 32)
+        creation = b"\x46\x00\xfe" + cbor + b"Contract instance has already been initialized"
+        runtime = b"\x60\x00\x80\xfd\xfe" + cbor
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(tmp_dir, creation, runtime)
+            ok, lines = ab.audit_artifact("BadCtor", path, check_opcodes=True)
+        self.assertFalse(ok)
+        self.assertTrue(any("0x46=CHAINID" in line for line in lines), "\n".join(lines))
+
+    def test_non_ascii_opcode_after_creation_cbor_still_fails(self):
+        cbor = make_solc_cbor(b"\x11" * 32)
+        creation = b"\x60\x00\xfe" + cbor + b"\x00\x46"
+        findings, _ = ab.scan_bytecode(creation, is_creation=True)
+        self.assertTrue(any(op == 0x46 for _, op, _ in findings))
+
+    def test_wrong_remapping_fails(self):
+        cbor = make_solc_cbor(b"\x11" * 32)
+        blob = b"\x60\x00\x80\xfd\xfe" + cbor
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(
+                tmp_dir,
+                blob,
+                blob,
+                evm_version="istanbul",
+                remappings=["cross/=lib/diode/"],
+            )
+            ok, lines = ab.audit_artifact(
+                "DriveMember",
+                path,
+                check_opcodes=False,
+                expected_evm="istanbul",
+                expected_remapping="cross/=lib/oasis/",
+            )
+            res = subprocess.run(
+                [sys.executable, os.path.join(SCRIPT_DIR, "audit_bytecode.py"), "--artifact", path, "--profile", "oasis"],
+                capture_output=True,
+                text=True,
+            )
+        self.assertFalse(ok)
+        self.assertTrue(any("MISMATCH(expected=cross/=lib/oasis/" in line for line in lines), "\n".join(lines))
+        self.assertNotEqual(res.returncode, 0)
+
+    def test_zero_runtime_size_fails(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(tmp_dir, b"\x60\x00", b"")
+            ok, lines = ab.audit_artifact("Empty", path, check_opcodes=True)
+        self.assertFalse(ok)
+        self.assertTrue(any("EMPTY RUNTIME" in line for line in lines), "\n".join(lines))
+
+    def test_oversized_runtime_fails(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = write_artifact(tmp_dir, b"\x60\x00", b"\x00" * ab.EIP170_LIMIT)
+            ok, lines = ab.audit_artifact("Huge", path, check_opcodes=False)
+        self.assertFalse(ok)
+        self.assertTrue(any("EXCEEDS EIP-170" in line for line in lines), "\n".join(lines))
+
+    def test_repo_root_is_parent_of_scripts(self):
+        self.assertEqual(ab.REPO_ROOT, REPO_ROOT)
+
+    def test_drive_artifact_passes_if_built_for_diode(self):
+        drive_path = os.path.join(REPO_ROOT, "out", "Drive.sol", "Drive.json")
+        if not os.path.exists(drive_path):
+            self.skipTest("out/Drive.sol/Drive.json not built")
+        with open(drive_path, "r", encoding="utf-8") as f:
+            meta = json.load(f).get("metadata", {})
+        if isinstance(meta, str):
+            meta = json.loads(meta)
+        if meta.get("settings", {}).get("evmVersion") != "constantinople":
+            self.skipTest("out/Drive.sol/Drive.json was not built with diode profile")
+        res = subprocess.run(
+            [sys.executable, os.path.join(SCRIPT_DIR, "audit_bytecode.py"), "--artifact", drive_path, "--profile", "diode"],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

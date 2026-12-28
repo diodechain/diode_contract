@@ -56,6 +56,8 @@ contract DriveMemberV122Layout is Group {
     using Set for Set.Data;
     using SetReverseLocation for SetReverseLocation.Data;
 
+    bytes32 internal constant OWNER_SLOT = 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103;
+
     bool protected;
     address drive;
     SetReverseLocation.Data additional_drives;
@@ -64,6 +66,14 @@ contract DriveMemberV122Layout is Group {
 
     function Version() external pure virtual returns (int256) {
         return 122;
+    }
+
+    function proxy_owner() internal view returns (address) {
+        address proxyAdmin;
+        assembly {
+            proxyAdmin := sload(OWNER_SLOT)
+        }
+        return proxyAdmin;
     }
 
     function Protect(bool _protect) external {
@@ -149,24 +159,39 @@ contract DriveMemberV122Layout is Group {
         nonces[signer]++;
         require(external_call(dst, data.length, data), "General Transaction failed");
     }
+
+    /// @dev Matches DriveMember v122 (commit 865043e), which uses moveOwnership.
+    function FactoryUpgrade(
+        bytes32 _salt,
+        address _target,
+        uint8 v,
+        uint256 nonce,
+        uint256 deadline,
+        bytes32 r,
+        bytes32 s
+    ) public virtual {
+        IDriveFactory dst = IDriveFactory(proxy_owner());
+        require(dst != IDriveFactory(0), "Invalid factory");
+        require(dst.Create2Address(_salt) == address(this), "Invalid salt");
+        bytes32 digest = TransactionDigest(nonce, deadline, address(dst), abi.encode(_target));
+        address signer = ecrecover(digest, v, r, s);
+        require(signer != address(0), "Invalid signature");
+        require(nonces[signer] == nonce, "Invalid nonce");
+        nonces[signer]++;
+
+        require(signer == owner(), "Invalid signer");
+        OwnableInitializable.moveOwnership(payable(address(this)));
+        dst.Upgrade(_salt, _target);
+        OwnableInitializable.moveOwnership(payable(signer));
+    }
 }
 
 /// @dev Exact reproduction of DriveMember v121 (commit c8ebd07) FactoryUpgrade bug:
 ///      calls OwnableInitializable.transferOwnership (which enforces onlyOwner against msg.sender)
 ///      instead of OwnableInitializable.moveOwnership.
 contract DriveMemberV121BugRepro is DriveMemberV122Layout {
-    bytes32 internal constant OWNER_SLOT = 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103;
-
     function Version() external pure override returns (int256) {
         return 121;
-    }
-
-    function proxy_owner() internal view returns (address) {
-        address proxyAdmin;
-        assembly {
-            proxyAdmin := sload(OWNER_SLOT)
-        }
-        return proxyAdmin;
     }
 
     function FactoryUpgrade(
@@ -177,7 +202,7 @@ contract DriveMemberV121BugRepro is DriveMemberV122Layout {
         uint256 deadline,
         bytes32 r,
         bytes32 s
-    ) public {
+    ) public override {
         IDriveFactory dst = IDriveFactory(proxy_owner());
         require(dst != IDriveFactory(0), "Invalid factory");
         require(dst.Create2Address(_salt) == address(this), "Invalid salt");
@@ -273,6 +298,7 @@ contract DummyPing {
 contract DriveUpgradeCompatibilityTest is Test {
     bytes32 constant EIP712_DOMAIN_TYPEHASH = 0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f;
     bytes32 constant MEMBERSHIP_HISTORY_SLOT = keccak256("diode.membership.history.v1");
+    bytes32 constant TARGET_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
 
     uint8 constant STATUS_UNKNOWN = 0;
     uint8 constant STATUS_NONE = 1;
@@ -297,17 +323,54 @@ contract DriveUpgradeCompatibilityTest is Test {
         );
     }
 
-    function _clearMembershipHistory(address proxy) internal {
-        // Fresh Group.initialize() sets historyStart; clear it so the test accurately simulates
-        // upgrading a pre-v124/pre-v161 proxy that never initialized MembershipHistory.
+    function _expectedProfileChainId() internal view returns (uint256) {
+        bytes32 profileHash = keccak256(bytes(vm.envOr("FOUNDRY_PROFILE", string("default"))));
+        if (profileHash == keccak256("default") || profileHash == keccak256("diode")) {
+            return 15;
+        }
+        if (profileHash == keccak256("base")) {
+            return 8453;
+        }
+        if (profileHash == keccak256("oasis")) {
+            return 23294;
+        }
+        if (profileHash == keccak256("moonbeam")) {
+            return 1284;
+        }
+        revert("unknown FOUNDRY_PROFILE");
+    }
+
+    function _historyLenSlot(address member) internal pure returns (bytes32) {
+        return keccak256(abi.encode(member, uint256(MEMBERSHIP_HISTORY_SLOT) + 1));
+    }
+
+    function _clearMembershipHistoryFor(address proxy, address member) internal {
+        bytes32 lenSlot = _historyLenSlot(member);
+        uint256 len = uint256(vm.load(proxy, lenSlot));
+        uint256 arrayBase = uint256(keccak256(abi.encode(lenSlot)));
+        for (uint256 i = 0; i < len; i++) {
+            vm.store(proxy, bytes32(arrayBase + i * 2), bytes32(0));
+            vm.store(proxy, bytes32(arrayBase + i * 2 + 1), bytes32(0));
+        }
+        vm.store(proxy, lenSlot, bytes32(0));
+    }
+
+    function _clearMembershipHistory(address proxy, address[] memory trackedMembers) internal {
+        // Fresh Group.initialize() sets historyStart and seeds intervals; clear both so the test
+        // accurately simulates upgrading a pre-v124/pre-v161 proxy with no MembershipHistory state.
         vm.store(proxy, MEMBERSHIP_HISTORY_SLOT, bytes32(0));
+        for (uint256 i = 0; i < trackedMembers.length; i++) {
+            _clearMembershipHistoryFor(proxy, trackedMembers[i]);
+        }
     }
 
     function testDomainSeparatorMatchesChainProfile() public {
+        uint256 expectedChainId = _expectedProfileChainId();
+        Assert.equal(ChainId.THIS, expectedChainId, "ChainId.THIS must match FOUNDRY_PROFILE");
         bytes32 salt = keccak256("domain-separator-profile");
         DriveMember dm = DriveMember(factory.Create(payable(address(this)), salt, address(dmV125Impl)));
-        bytes32 expected = _expectedDomainSeparator(address(dm), ChainId.THIS);
-        Assert.equal(dm.DOMAIN_SEPARATOR(), expected, "DOMAIN_SEPARATOR must use ChainId.THIS");
+        bytes32 expected = _expectedDomainSeparator(address(dm), expectedChainId);
+        Assert.equal(dm.DOMAIN_SEPARATOR(), expected, "DOMAIN_SEPARATOR must use profile chain ID");
     }
 
     struct DmTestFixture {
@@ -322,6 +385,12 @@ contract DriveUpgradeCompatibilityTest is Test {
         address reader1;
         address stranger;
         bytes32 domainBefore;
+    }
+
+    function _assertMemberBackfilled(DriveMember post, address member, uint256 tStart, string memory label) internal {
+        MembershipHistory.MembershipAtResult memory hist = post.MemberAt(member, tStart);
+        Assert.equal(uint256(hist.status), uint256(STATUS_MEMBER), label);
+        Assert.equal(hist.validFrom, tStart, "backfill validFrom matches post-upgrade write");
     }
 
     function _verifyV122PostUpgrade(DriveMember post, DmTestFixture memory f) internal {
@@ -367,9 +436,8 @@ contract DriveUpgradeCompatibilityTest is Test {
             uint256(STATUS_UNKNOWN),
             "pre-upgrade Unknown"
         );
-        Assert.equal(
-            uint256(post.MemberAt(f.device1, tUpgradeWrite).status), uint256(STATUS_MEMBER), "device1 backfilled"
-        );
+        _assertMemberBackfilled(post, f.ownerAddr, tUpgradeWrite, "owner backfilled");
+        _assertMemberBackfilled(post, f.device1, tUpgradeWrite, "device1 backfilled");
         Assert.equal(
             uint256(post.MemberAt(f.device3, tUpgradeWrite).status), uint256(STATUS_MEMBER), "device3 recorded"
         );
@@ -418,7 +486,12 @@ contract DriveUpgradeCompatibilityTest is Test {
         DriveMemberV122Layout oldImpl = new DriveMemberV122Layout();
         bytes32 salt = keccak256("dm-v122-to-v125");
         address proxy = factory.Create(payable(f.ownerAddr), salt, address(oldImpl));
-        _clearMembershipHistory(proxy);
+        address[] memory tracked = new address[](1);
+        tracked[0] = f.ownerAddr;
+        _clearMembershipHistory(proxy, tracked);
+        Assert.equal(
+            uint256(vm.load(proxy, _historyLenSlot(f.ownerAddr))), uint256(0), "owner history intervals cleared"
+        );
 
         DriveMemberV122Layout pre = DriveMemberV122Layout(proxy);
         pre.AddMember(f.device1);
@@ -430,18 +503,32 @@ contract DriveUpgradeCompatibilityTest is Test {
         pre.Protect(true);
         pre.SetNonceForTest(f.ownerAddr, 4);
 
+        uint256 expectedChainId = _expectedProfileChainId();
+        Assert.equal(ChainId.THIS, expectedChainId, "ChainId.THIS matches FOUNDRY_PROFILE");
         f.domainBefore = pre.DOMAIN_SEPARATOR();
         Assert.equal(
             f.domainBefore,
-            _expectedDomainSeparator(proxy, ChainId.THIS),
-            "pre-upgrade DOMAIN_SEPARATOR matches ChainId.THIS"
+            _expectedDomainSeparator(proxy, expectedChainId),
+            "pre-upgrade DOMAIN_SEPARATOR matches profile chain ID"
         );
+
+        // Advance time so assertions prove MembershipHistory backfills at the post-upgrade timestamp.
+        vm.warp(block.timestamp + 1000);
 
         // Upgrade via direct owner call to DriveFactory (same storage transition as FactoryUpgrade).
         vm.prank(f.ownerAddr);
         factory.Upgrade(salt, address(dmV125Impl));
 
         _verifyV122PostUpgrade(DriveMember(proxy), f);
+    }
+
+    function _signFactoryUpgrade(uint256 ownerKey, address proxy, uint256 nonce, uint256 deadline, address nextImpl)
+        internal
+        view
+        returns (uint8 v, bytes32 r, bytes32 s)
+    {
+        bytes32 digest = DriveMember(proxy).TransactionDigest(nonce, deadline, address(factory), abi.encode(nextImpl));
+        return vm.sign(ownerKey, digest);
     }
 
     function testDriveMemberUpgradeFromV122ViaFactoryUpgrade() public {
@@ -451,78 +538,146 @@ contract DriveUpgradeCompatibilityTest is Test {
         DriveMemberV122Layout oldImpl = new DriveMemberV122Layout();
         bytes32 salt = keccak256("dm-v125-factory-upgrade");
         address proxy = factory.Create(payable(ownerAddr), salt, address(oldImpl));
-        vm.prank(ownerAddr);
-        factory.Upgrade(salt, address(dmV125Impl));
+        DriveMemberV122Layout v122 = DriveMemberV122Layout(proxy);
+        uint256 expectedChainId = _expectedProfileChainId();
+        bytes32 domainBefore = v122.DOMAIN_SEPARATOR();
+        Assert.equal(
+            domainBefore,
+            _expectedDomainSeparator(proxy, expectedChainId),
+            "v122 DOMAIN_SEPARATOR matches profile chain ID"
+        );
+
+        // 1. Relayer submits FactoryUpgrade directly from v122 -> v125 (succeeds via moveOwnership).
+        uint256 deadline = block.timestamp + 1 hours;
+        (uint8 v, bytes32 r, bytes32 s) = _signFactoryUpgrade(ownerKey, proxy, 0, deadline, address(dmV125Impl));
+        vm.prank(address(0x7E1A));
+        v122.FactoryUpgrade(salt, address(dmV125Impl), v, 0, deadline, r, s);
+        Assert.equal(
+            vm.load(proxy, TARGET_SLOT),
+            bytes32(uint256(address(dmV125Impl))),
+            "TARGET_SLOT updated to v125 by v122 FactoryUpgrade"
+        );
 
         DriveMember dm = DriveMember(proxy);
+        Assert.equal(dm.Version(), int256(125), "upgraded from v122 to v125 via FactoryUpgrade");
+        Assert.equal(dm.owner(), ownerAddr, "owner restored after v122 FactoryUpgrade");
+        Assert.equal(dm.DOMAIN_SEPARATOR(), domainBefore, "DOMAIN_SEPARATOR unchanged after v122 FactoryUpgrade");
+        vm.prank(ownerAddr);
+        Assert.equal(dm.Nonce(ownerAddr), uint256(1), "nonce incremented to 1 after v122 FactoryUpgrade");
+
+        // 2. Relayer submits FactoryUpgrade from v125 -> nextImpl.
         DriveMember nextImpl = new DriveMember();
-        bytes32 domainBefore = dm.DOMAIN_SEPARATOR();
-
-        vm.prank(ownerAddr);
-        uint256 nonce = dm.Nonce(ownerAddr);
-        uint256 deadline = block.timestamp + 1 hours;
-        bytes32 digest = dm.TransactionDigest(nonce, deadline, address(factory), abi.encode(address(nextImpl)));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(ownerKey, digest);
-
-        // Relayer submits FactoryUpgrade on v125 (succeeds because moveOwnership is used).
+        (v, r, s) = _signFactoryUpgrade(ownerKey, proxy, 1, deadline, address(nextImpl));
         vm.prank(address(0x7E1A));
-        dm.FactoryUpgrade(salt, address(nextImpl), v, nonce, deadline, r, s);
-        Assert.equal(dm.owner(), ownerAddr, "owner restored after FactoryUpgrade");
-        Assert.equal(dm.DOMAIN_SEPARATOR(), domainBefore, "DOMAIN_SEPARATOR unchanged after FactoryUpgrade");
+        dm.FactoryUpgrade(salt, address(nextImpl), v, 1, deadline, r, s);
+        Assert.equal(
+            vm.load(proxy, TARGET_SLOT),
+            bytes32(uint256(address(nextImpl))),
+            "TARGET_SLOT updated to nextImpl by v125 FactoryUpgrade"
+        );
+        Assert.equal(dm.owner(), ownerAddr, "owner restored after v125 FactoryUpgrade");
+        Assert.equal(dm.DOMAIN_SEPARATOR(), domainBefore, "DOMAIN_SEPARATOR unchanged after v125 FactoryUpgrade");
         vm.prank(ownerAddr);
-        Assert.equal(dm.Nonce(ownerAddr), nonce + 1, "nonce incremented after FactoryUpgrade");
+        Assert.equal(dm.Nonce(ownerAddr), uint256(2), "nonce incremented to 2 after v125 FactoryUpgrade");
+    }
+
+    struct V112Fixture {
+        address ownerAddr;
+        address device1;
+        address device2;
+        address drive1;
+        address drive2;
+        address drive3;
+        address primaryDrive;
     }
 
     function testDriveMemberUpgradeFromV112LayoutPreservesCoreState() public {
-        address ownerAddr = address(0x1120);
-        address device1 = address(0x1121);
-        address device2 = address(0x1122);
-        address drive1 = address(0x2112);
-        address drive2 = address(0x2113);
-        address drive3 = address(0x2114);
-        address primaryDrive = address(0x2100);
+        V112Fixture memory f = V112Fixture({
+            ownerAddr: address(0x1120),
+            device1: address(0x1121),
+            device2: address(0x1122),
+            drive1: address(0x2112),
+            drive2: address(0x2113),
+            drive3: address(0x2114),
+            primaryDrive: address(0x2100)
+        });
 
         DriveMemberV112Layout oldImpl = new DriveMemberV112Layout();
         bytes32 salt = keccak256("dm-v112-to-v125");
-        address proxy = factory.Create(payable(ownerAddr), salt, address(oldImpl));
-        _clearMembershipHistory(proxy);
+        address proxy = factory.Create(payable(f.ownerAddr), salt, address(oldImpl));
+        address[] memory tracked = new address[](1);
+        tracked[0] = f.ownerAddr;
+        _clearMembershipHistory(proxy, tracked);
+        Assert.equal(
+            uint256(vm.load(proxy, _historyLenSlot(f.ownerAddr))), uint256(0), "owner history intervals cleared"
+        );
 
         DriveMemberV112Layout pre = DriveMemberV112Layout(proxy);
-        pre.AddMember(device1);
-        pre.SetDrive(primaryDrive);
-        pre.AddDrive(drive1);
-        pre.AddDrive(drive2);
+        pre.AddMember(f.device1);
+        pre.SetDrive(f.primaryDrive);
+        pre.AddDrive(f.drive1);
+        pre.AddDrive(f.drive2);
 
         // Confirm slot 56 (additional_drives.indexes in v125) is zero on v112 layout.
         Assert.equal(uint256(vm.load(proxy, bytes32(uint256(56)))), uint256(0), "slot 56 is empty on v112");
 
+        // Advance time so assertions prove MembershipHistory backfills at the post-upgrade timestamp.
+        vm.warp(block.timestamp + 1000);
+
         // Upgrade via direct owner call (Diode L1 path for version < 120).
-        vm.prank(ownerAddr);
+        vm.prank(f.ownerAddr);
         factory.Upgrade(salt, address(dmV125Impl));
 
         DriveMember post = DriveMember(proxy);
         Assert.equal(post.Version(), int256(125), "upgraded to v125");
-        Assert.equal(post.owner(), ownerAddr, "owner preserved");
+        Assert.equal(post.owner(), f.ownerAddr, "owner preserved");
+        uint256 expectedChainId = _expectedProfileChainId();
+        Assert.equal(ChainId.THIS, expectedChainId, "ChainId.THIS matches FOUNDRY_PROFILE");
         Assert.equal(
-            post.DOMAIN_SEPARATOR(), _expectedDomainSeparator(proxy, ChainId.THIS), "DOMAIN_SEPARATOR uses ChainId.THIS"
+            post.DOMAIN_SEPARATOR(),
+            _expectedDomainSeparator(proxy, expectedChainId),
+            "DOMAIN_SEPARATOR uses profile chain ID"
         );
 
-        vm.startPrank(ownerAddr);
-        Assert.equal(post.Drive(), primaryDrive, "drive preserved");
-        Assert.ok(post.IsMember(ownerAddr), "owner is member");
-        Assert.ok(post.IsMember(device1), "device1 is member");
+        vm.startPrank(f.ownerAddr);
+        Assert.equal(post.Drive(), f.primaryDrive, "drive preserved");
+        Assert.ok(post.IsMember(f.ownerAddr), "owner is member");
+        Assert.ok(post.IsMember(f.device1), "device1 is member");
         Assert.equal(post.Members().length, 2, "members preserved");
         Assert.equal(post.Whitelist().length, 0, "whitelist empty");
-        Assert.equal(post.Nonce(ownerAddr), uint256(0), "nonce starts at 0");
+        Assert.equal(post.Nonce(f.ownerAddr), uint256(0), "nonce starts at 0");
 
         address[] memory drives = post.Drives();
         Assert.equal(drives.length, 2, "legacy additional_drives preserved");
-        Assert.equal(drives[0], drive1, "legacy drive1 preserved");
-        Assert.equal(drives[1], drive2, "legacy drive2 preserved");
+        Assert.equal(drives[0], f.drive1, "legacy drive1 preserved");
+        Assert.equal(drives[1], f.drive2, "legacy drive2 preserved");
 
+        _verifyV112DrivesAndHistory(post, f.ownerAddr, f.device1, f.device2, f.drive1, f.drive2, f.drive3);
+        vm.stopPrank();
+    }
+
+    function _verifyV112DrivesAndHistory(
+        DriveMember post,
+        address ownerAddr,
+        address device1,
+        address device2,
+        address drive1,
+        address drive2,
+        address drive3
+    ) internal {
         // Documented caveat: pre-v116 drives lack SetReverseLocation index entries in slot 56.
+        // RemoveDrive is a no-op for legacy entries, and AddDrive(drive1) appends a duplicate
+        // because IsMember() only checks slot-56 indexes.
         post.RemoveDrive(drive1);
         Assert.equal(post.Drives().length, 2, "legacy drive1 without slot-56 index is not removed by RemoveDrive");
+        post.AddDrive(drive1);
+        address[] memory dupDrives = post.Drives();
+        Assert.equal(dupDrives.length, 3, "AddDrive appends duplicate for pre-v116 drive without slot-56 index");
+        Assert.equal(dupDrives[0], drive1, "original legacy drive1 remains at index 0");
+        Assert.equal(dupDrives[1], drive2, "legacy drive2 remains at index 1");
+        Assert.equal(dupDrives[2], drive1, "duplicate drive1 appended at index 2");
+        post.RemoveDrive(drive1);
+        Assert.equal(post.Drives().length, 2, "RemoveDrive only removes the newly indexed duplicate");
 
         // New drives added post-upgrade populate slot-56 indexes and remove cleanly.
         post.AddDrive(drive3);
@@ -534,9 +689,9 @@ contract DriveUpgradeCompatibilityTest is Test {
         uint256 tWrite = block.timestamp;
         post.AddMember(device2);
         Assert.equal(post.MembershipHistoryStart(), tWrite, "history started");
-        Assert.equal(uint256(post.MemberAt(device1, tWrite).status), uint256(STATUS_MEMBER), "device1 backfilled");
+        _assertMemberBackfilled(post, ownerAddr, tWrite, "owner backfilled");
+        _assertMemberBackfilled(post, device1, tWrite, "device1 backfilled");
         Assert.equal(uint256(post.MemberAt(device2, tWrite).status), uint256(STATUS_MEMBER), "device2 tracked");
-        vm.stopPrank();
     }
 
     function testDriveMemberV121FactoryUpgradeAlwaysRevertsButDirectUpgradeWorks() public {
@@ -577,15 +732,22 @@ contract DriveUpgradeCompatibilityTest is Test {
     function _verifyDriveHistoryAfterUpgrade(Drive post, address admin, address member, address reader) internal {
         address newcomer = address(0xD005);
         address stranger = address(0xD099);
+        address ownerAddr = post.owner();
 
         uint256 tStart = block.timestamp;
         post.EnsureMembershipHistory();
         Assert.equal(post.MembershipHistoryStart(), tStart, "history started");
         Assert.equal(uint256(post.RoleAt(admin, tStart - 1).status), uint256(STATUS_UNKNOWN), "pre-upgrade Unknown");
+        Assert.equal(uint256(post.RoleAt(ownerAddr, tStart).status), uint256(STATUS_MEMBER), "owner backfilled");
+        Assert.equal(post.RoleAt(ownerAddr, tStart).role, RoleType.Owner, "owner role backfilled");
+        Assert.equal(post.RoleAt(ownerAddr, tStart).validFrom, tStart, "owner backfill validFrom matches upgrade");
         Assert.equal(uint256(post.RoleAt(admin, tStart).status), uint256(STATUS_MEMBER), "admin backfilled");
         Assert.equal(post.RoleAt(admin, tStart).role, RoleType.Admin, "admin role backfilled");
+        Assert.equal(post.RoleAt(admin, tStart).validFrom, tStart, "admin backfill validFrom matches upgrade");
         Assert.equal(post.RoleAt(member, tStart).role, RoleType.Member, "member role backfilled");
+        Assert.equal(post.RoleAt(member, tStart).validFrom, tStart, "member backfill validFrom matches upgrade");
         Assert.equal(post.RoleAt(reader, tStart).role, RoleType.Reader, "reader role backfilled");
+        Assert.equal(post.RoleAt(reader, tStart).validFrom, tStart, "reader backfill validFrom matches upgrade");
 
         post.AddMember(newcomer, RoleType.Member);
         vm.warp(tStart + 30);
@@ -600,7 +762,9 @@ contract DriveUpgradeCompatibilityTest is Test {
         vm.stopPrank();
 
         // Reader gate check on Oasis profile vs open read on Diode/Base.
-        if (ChainId.THIS == ChainId.OASIS) {
+        uint256 expectedChainId = _expectedProfileChainId();
+        Assert.equal(ChainId.THIS, expectedChainId, "ChainId.THIS matches FOUNDRY_PROFILE");
+        if (expectedChainId == 23294) {
             vm.prank(stranger);
             vm.expectRevert();
             post.RoleAt(admin, tStart);
@@ -637,8 +801,21 @@ contract DriveUpgradeCompatibilityTest is Test {
 
         vm.prank(ownerAddr);
         DriveV159Layout(proxy).seedDriveState(s);
-        // Clear history AFTER seeding because DriveV159Layout reuses HEAD RoleGroup._add().
-        _clearMembershipHistory(proxy);
+        // Clear historyStart and all seeded intervals AFTER seeding because DriveV159Layout reuses HEAD RoleGroup._add().
+        address[] memory tracked = new address[](4);
+        tracked[0] = ownerAddr;
+        tracked[1] = s.admin;
+        tracked[2] = s.member;
+        tracked[3] = s.reader;
+        _clearMembershipHistory(proxy, tracked);
+        for (uint256 i = 0; i < tracked.length; i++) {
+            Assert.equal(
+                uint256(vm.load(proxy, _historyLenSlot(tracked[i]))), uint256(0), "seeded history intervals cleared"
+            );
+        }
+
+        // Advance time so assertions prove MembershipHistory backfills at the post-upgrade timestamp.
+        vm.warp(block.timestamp + 1000);
 
         vm.prank(ownerAddr);
         factory.Upgrade(salt, address(driveV162Impl));

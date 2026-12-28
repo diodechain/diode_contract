@@ -40,8 +40,20 @@ fi
 export RPC=https://sapphire.oasis.io
 export RPC=https://oasis-sapphire-mainnet.core.chainstack.com/d0b6f5fedb063c7002c88a6fbb0e2b31
 # export RPC=https://testnet.sapphire.oasis.io
-export FOUNDRY_REMAPPINGS_DEV=cross=`pwd`/lib/oasis
+export FOUNDRY_PROFILE=oasis
 export ETH_GAS_LIMIT=10000000
-set -x
+set -xeo pipefail
+forge config --json | python3 -c '
+import json, sys
+cfg = json.load(sys.stdin)
+rems = cfg.get("remappings", [])
+evm = cfg.get("evm_version")
+expected_rem = "cross/=lib/oasis/"
+expected_evm = "paris"
+if expected_rem not in rems:
+    sys.exit(f"ABORT: expected remapping {expected_rem!r}, got {rems!r}")
+if evm != expected_evm:
+    sys.exit(f"ABORT: expected evm_version {expected_evm!r}, got {evm!r}")
+'
 # forge compile --evm-version paris --optimize --optimizer-runs 200 --sizes contracts/ZTNAPerimeterRegistry.sol
 forge create --broadcast --legacy --evm-version paris --optimize --optimizer-runs 200 --rpc-url $RPC --private-key $(cat diode_glmr.key) --verify --verifier sourcify $ARGS
